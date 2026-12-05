@@ -19,8 +19,10 @@
     autoStart = true;
 
     # Avatar sur le bureau (client Electron, commande waifu-desktop) : s'ouvre
-    # avec le serveur. Mode « pet » transparent via le menu de son icône.
+    # avec le serveur, directement en mode « pet » (transparent sur le bureau).
+    # Bascule pet/fenêtre : Super+Shift+A, waifu-desktop-toggle, ou clic droit.
     desktop.enable = true;
     # desktop.autoStart = false;   # pour ne l'ouvrir qu'à la main
+    # desktop.startMode = "window"; # pour démarrer en fenêtre classique
   };
 }

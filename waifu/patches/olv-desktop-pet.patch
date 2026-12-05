@@ -1,0 +1,27 @@
+diff --git a/src/main/index.ts b/src/main/index.ts
+index 148da79..78204da 100644
+--- a/src/main/index.ts
++++ b/src/main/index.ts
+@@ -111,6 +111,22 @@ app.whenReady().then(() => {
+ 
+   setupIPC();
+ 
++  // Waifu (NixOS) : démarrage direct en mode « pet » (WAIFU_START_MODE=pet) et
++  // bascule pet/fenêtre par SIGUSR2, pour les bureaux sans barre système.
++  const toggleMode = (): void => {
++    const next = windowManager.getCurrentMode() === "pet" ? "window" : "pet";
++    windowManager.getWindow()?.show();
++    menuManager.setMode(next);
++  };
++  process.on("SIGUSR2", toggleMode);
++  if (process.env.WAIFU_START_MODE === "pet") {
++    window.webContents.once("did-finish-load", () => {
++      setTimeout(() => {
++        if (windowManager.getCurrentMode() !== "pet") toggleMode();
++      }, 1500);
++    });
++  }
++
+   app.on("activate", () => {
+     const window = windowManager.getWindow();
+     if (window) {

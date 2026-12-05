@@ -120,6 +120,8 @@ import numpy as np" \
     version = "1.2.1";
     src = olv-desktop;
     npmDepsHash = "sha256-mhSbqHInLPK/z7eX27NP56E8VxwH82Y0SZvb4SfleBU=";
+    # Démarrage en mode pet (WAIFU_START_MODE=pet) + bascule par SIGUSR2.
+    patches = [ "${src}/patches/olv-desktop-pet.patch" ];
     makeCacheWritable = true;
     # postinstall = electron-builder install-app-deps : inutile ici (pas de module natif).
     npmFlags = [ "--ignore-scripts" ];
@@ -152,7 +154,11 @@ import numpy as np" \
       runHook postInstall
     '';
   };
+  # Bascule pet <-> fenêtre du client lancé par le service (sans barre système).
+  waifu-desktop-toggle = pkgs.writeShellScriptBin "waifu-desktop-toggle" ''
+    exec systemctl --user kill --signal=SIGUSR2 --kill-whom=main waifu-desktop.service
+  '';
 in
 {
-  inherit waifu-desktop olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
+  inherit waifu-desktop waifu-desktop-toggle olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
 }
