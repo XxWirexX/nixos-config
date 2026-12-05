@@ -11,7 +11,9 @@ let
     olv-desktop = inputs.waifu-olv-desktop;
     src = ../.;
   };
-  inherit (lib) mkEnableOption mkOption mkIf types optional;
+  inherit (lib) mkEnableOption mkOption mkIf types optional optionals;
+  # Titre fixe de la fenêtre bulle (doit rester celui de waifu-bubble.ts).
+  bubbleTitle = "Aiko-bulle";
 
 in
 {
@@ -70,6 +72,40 @@ in
           pouvoir placer l'avatar et la bulle où tu veux (mode édition).
         '';
       };
+      bubble = {
+        enable = mkOption {
+          type = types.bool;
+          default = true;
+          description = ''
+            Bulle de chat dans sa propre petite fenêtre (toujours cliquable),
+            l'avatar restant en clics traversants. false = bulle d'origine,
+            dessinée dans la fenêtre de l'avatar.
+          '';
+        };
+        dir = mkOption {
+          type = types.either types.path types.str;
+          default = ../bubble;
+          example = "/home/wire/nixos-config/waifu/bubble";
+          description = ''
+            Dossier de l'interface de la bulle (bubble.html, bubble.css,
+            bubble.js, preload.js). Mets le chemin de ton clone pour la
+            retoucher sans rebuild : `systemctl --user restart waifu-desktop` suffit.
+          '';
+        };
+        size = mkOption {
+          type = types.strMatching "[0-9]+x[0-9]+";
+          default = "380x240";
+          description = "Taille (LxH) de la fenêtre bulle.";
+        };
+        position = mkOption {
+          type = types.str;
+          default = "monitor_w-window_w-40 monitor_h-window_h-80";
+          description = ''
+            Position de départ (règle Hyprland `move`, « x y », sans espace
+            dans chaque expression).
+          '';
+        };
+      };
       startMode = mkOption {
         type = types.enum [ "pet" "window" ];
         default = "pet";
@@ -99,7 +135,7 @@ in
       ++ optional cfg.hooks.enable pkgsWaifu.waifu-notify
       ++ optional cfg.hooks.enable pkgsWaifu.waifu-install-hooks
       ++ lib.optionals cfg.desktop.enable [
-        pkgsWaifu.waifu-desktop pkgsWaifu.waifu-desktop-toggle pkgsWaifu.waifu-desktop-clicks
+        pkgsWaifu.waifu-desktop pkgsWaifu.waifu-desktop-toggle pkgsWaifu.waifu-desktop-clicks pkgsWaifu.waifu-desktop-bubble
       ];
 
     systemd.user.services.waifu = {
@@ -145,7 +181,11 @@ in
           # le passage des clics est géré côté Hyprland par no_focus (voir
           # waifu/hyprland.lua). Electron garde donc toute sa surface cliquable.
           "WAIFU_CLICK_THROUGH=0"
-        ] ++ optional (cfg.desktop.petSize != null) "WAIFU_PET_SIZE=${cfg.desktop.petSize}";
+        ] ++ optionals cfg.desktop.bubble.enable [
+          "WAIFU_BUBBLE_DIR=${cfg.desktop.bubble.dir}"
+          "WAIFU_BUBBLE_SIZE=${cfg.desktop.bubble.size}"
+        ] ++ optional (!cfg.desktop.bubble.enable) "WAIFU_BUBBLE=0"
+        ++ optional (cfg.desktop.petSize != null) "WAIFU_PET_SIZE=${cfg.desktop.petSize}";
         TimeoutStartSec = 200;
         Restart = "on-failure";
         RestartSec = 5;
@@ -159,8 +199,6 @@ in
     xdg.configFile."waifu/hyprland.lua" = mkIf cfg.hyprland.enable {
       text = ''
         -- Aiko (waifu) : règles générées par nixos-config/waifu, ne pas modifier ici.
-        -- Deux règles : par classe (app_id Wayland) et par titre, au cas où
-        -- l'app_id d'Electron ne serait pas celui attendu.
         local waifu = {
           float = true,
           pin = true,
@@ -184,14 +222,34 @@ in
           for k, v in pairs(waifu) do r[k] = v end
           hl.window_rule(r)
         end
-        rule("waifu-desktop-class", { class = "^(waifu-desktop|open-llm-vtuber.*|Open-LLM-Vtuber)$" })
-        rule("waifu-desktop-title", { title = "^Open-LLM-Vtuber$" })
+        -- Avatar : reconnu à son titre (la bulle a la même classe, waifu-desktop).
+        rule("waifu-desktop-avatar", { title = "^Open-LLM-Vtuber$" })
+
+        -- Bulle de chat : petite fenêtre à part, toujours cliquable (pas de
+        -- no_focus), glissable par sa barre du haut. Placée en bas à droite.
+        hl.window_rule({
+          name = "waifu-desktop-bubble",
+          match = { title = "^${bubbleTitle}$" },
+          float = true,
+          pin = true,
+          border_size = 0,
+          rounding = 0,
+          no_shadow = true,
+          no_blur = true,
+          no_dim = true,
+          no_anim = true,
+          decorate = false,
+          no_initial_focus = true,
+          move = "${cfg.desktop.bubble.position}",
+        })
         -- Super+Shift+A : basculer l'avatar entre mode pet (bureau) et fenêtre
         hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-toggle}/bin/waifu-desktop-toggle"))
         -- Super+Shift+Z : alterner clics traversants / édition
         -- (édition = cliquer, glisser l'avatar et la bulle, écrire dans le chat ;
         -- la fenêtre transparente capte alors tous les clics de l'écran)
         hl.bind("SUPER + SHIFT + Z", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-clicks}/bin/waifu-desktop-clicks"))
+        -- Super+Shift+X : afficher / masquer la bulle de chat
+        hl.bind("SUPER + SHIFT + X", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-bubble}/bin/waifu-desktop-bubble"))
       '';
     };
   };
