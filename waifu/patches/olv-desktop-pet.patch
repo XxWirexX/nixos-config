@@ -1,8 +1,15 @@
 diff --git a/src/main/index.ts b/src/main/index.ts
-index 148da79..78204da 100644
+index 148da79..b2b4534 100644
 --- a/src/main/index.ts
 +++ b/src/main/index.ts
-@@ -111,6 +111,22 @@ app.whenReady().then(() => {
+@@ -1,5 +1,5 @@
+ /* eslint-disable no-shadow */
+-import { app, ipcMain, globalShortcut, desktopCapturer } from "electron";
++import { app, ipcMain, globalShortcut, desktopCapturer, Notification } from "electron";
+ import { electronApp, optimizer } from "@electron-toolkit/utils";
+ import { WindowManager } from "./window-manager";
+ import { MenuManager } from "./menu-manager";
+@@ -111,6 +111,34 @@ app.whenReady().then(() => {
  
    setupIPC();
  
@@ -14,6 +21,18 @@ index 148da79..78204da 100644
 +    menuManager.setMode(next);
 +  };
 +  process.on("SIGUSR2", toggleMode);
++  process.on("SIGWINCH", () => {
++    const through = windowManager.waifuToggleClickThrough();
++    if (Notification.isSupported()) {
++      new Notification({
++        title: "Aiko",
++        body: through
++          ? "Clics traversants : l'avatar laisse passer la souris."
++          : "Mode édition : déplace l'avatar et la bulle, puis rebascule.",
++        silent: true,
++      }).show();
++    }
++  });
 +  if (process.env.WAIFU_START_MODE === "pet") {
 +    window.webContents.once("did-finish-load", () => {
 +      setTimeout(() => {
@@ -26,10 +45,40 @@ index 148da79..78204da 100644
      const window = windowManager.getWindow();
      if (window) {
 diff --git a/src/main/window-manager.ts b/src/main/window-manager.ts
-index dccbb7f..900efa4 100644
+index dccbb7f..9adb230 100644
 --- a/src/main/window-manager.ts
 +++ b/src/main/window-manager.ts
-@@ -54,9 +54,13 @@ export class WindowManager {
+@@ -20,6 +20,29 @@ export class WindowManager {
+ 
+   private currentMode: 'window' | 'pet' = 'window';
+ 
++  // Waifu (NixOS) : sous Wayland, setIgnoreMouseEvents n'a pas d'option
++  // « forward » : impossible de détecter le survol pour rendre la main à
++  // l'avatar. En mode pet on alterne donc explicitement entre « clics
++  // traversants » (tout passe à travers) et « édition » (avatar et bulle
++  // cliquables et déplaçables), via SIGWINCH (waifu-desktop-clicks).
++  private waifuClickThrough = process.env.WAIFU_CLICK_THROUGH !== '0';
++
++  private waifuManaged(): boolean {
++    return process.platform === 'linux' && this.currentMode === 'pet';
++  }
++
++  private waifuApplyClicks(): void {
++    if (!this.window || !this.waifuManaged()) return;
++    this.window.setIgnoreMouseEvents(this.waifuClickThrough);
++    if (!this.waifuClickThrough) this.window.setFocusable(true);
++  }
++
++  waifuToggleClickThrough(): boolean {
++    this.waifuClickThrough = !this.waifuClickThrough;
++    this.waifuApplyClicks();
++    return this.waifuClickThrough;
++  }
++
+   // Track if mouse events are forcibly ignored
+   private forceIgnoreMouse = false;
+ 
+@@ -54,9 +77,13 @@ export class WindowManager {
    }
  
    createWindow(options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
@@ -45,7 +94,7 @@ index dccbb7f..900efa4 100644
        show: false,
        transparent: true,
        backgroundColor: '#ffffff',
-@@ -188,6 +192,9 @@ export class WindowManager {
+@@ -188,6 +215,9 @@ export class WindowManager {
      if (!this.window) return;
  
      this.windowedBounds = this.window.getBounds();
@@ -55,7 +104,7 @@ index dccbb7f..900efa4 100644
  
      if (this.window.isFullScreen()) {
        this.window.setFullScreen(false);
-@@ -204,7 +211,12 @@ export class WindowManager {
+@@ -204,7 +234,12 @@ export class WindowManager {
    private continueSetWindowModePet(): void {
      if (!this.window) return;
  
@@ -69,3 +118,35 @@ index dccbb7f..900efa4 100644
  
      this.window.setSize(width, height);
  
+@@ -221,6 +256,7 @@ export class WindowManager {
+     } else {
+       this.window.setIgnoreMouseEvents(true, { forward: true });
+     }
++    this.waifuApplyClicks();
+ 
+     this.window.webContents.send('mode-changed', 'pet');
+   }
+@@ -231,6 +267,7 @@ export class WindowManager {
+ 
+   setIgnoreMouseEvents(ignore: boolean): void {
+     if (!this.window) return;
++    if (this.waifuManaged()) { this.waifuApplyClicks(); return; }
+ 
+     if (isMac) {
+       this.window.setIgnoreMouseEvents(ignore);
+@@ -268,6 +305,7 @@ export class WindowManager {
+ 
+   updateComponentHover(componentId: string, isHovering: boolean): void {
+     if (this.currentMode === 'window') return;
++    if (this.waifuManaged()) return;
+ 
+     // If force ignore is enabled, don't change the mouse ignore state
+     if (this.forceIgnoreMouse) return;
+@@ -293,6 +331,7 @@ export class WindowManager {
+ 
+   // Toggle force ignore mouse events
+   toggleForceIgnoreMouse(): void {
++    if (this.waifuManaged()) { this.waifuToggleClickThrough(); return; }
+     this.forceIgnoreMouse = !this.forceIgnoreMouse;
+ 
+     // Apply the new setting immediately

@@ -158,7 +158,11 @@ import numpy as np" \
   waifu-desktop-toggle = pkgs.writeShellScriptBin "waifu-desktop-toggle" ''
     exec systemctl --user kill --signal=SIGUSR2 --kill-whom=main waifu-desktop.service
   '';
+  # Mode pet : alterne clics traversants <-> édition (déplacer avatar et bulle).
+  waifu-desktop-clicks = pkgs.writeShellScriptBin "waifu-desktop-clicks" ''
+    exec systemctl --user kill --signal=SIGWINCH --kill-whom=main waifu-desktop.service
+  '';
 in
 {
-  inherit waifu-desktop waifu-desktop-toggle olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
+  inherit waifu-desktop waifu-desktop-toggle waifu-desktop-clicks olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
 }
