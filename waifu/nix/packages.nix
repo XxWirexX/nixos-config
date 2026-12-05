@@ -1,0 +1,97 @@
+{ pkgs, olv-src, src }:
+let
+  inherit (pkgs) lib;
+
+  # Arbre Open-LLM-VTuber patché : agent claude_code_agent + config par défaut.
+  olv-tree = pkgs.runCommand "open-llm-vtuber-claude" { nativeBuildInputs = [ pkgs.patch ]; } ''
+    cp -r ${olv-src} $out
+    chmod -R u+w $out
+    cd $out
+    patch -p1 < ${src}/patches/olv-claude-code-agent.patch
+    cp ${src}/agent/claude_session.py ${src}/agent/claude_code_agent.py \
+       src/open_llm_vtuber/agent/agents/
+    cp ${src}/config/conf.yaml conf.waifu.yaml
+  '';
+
+  # Environnement FHS : les roues pip (torch, ctranslate2, onnxruntime) attendent
+  # un Linux « classique ». libcuda vient du pilote NVIDIA de NixOS
+  # (/run/opengl-driver) ; cuBLAS et cuDNN viennent des roues pip nvidia-*-cu12,
+  # alignées sur ce que CTranslate2 (faster-whisper) attend.
+  waifu-fhs = pkgs.buildFHSEnv {
+    name = "waifu-fhs";
+    targetPkgs = p: with p; [
+      python312 uv git curl rsync jq
+      ffmpeg portaudio libsndfile alsa-lib pipewire libpulseaudio
+      stdenv.cc.cc.lib zlib glib libGL espeak-ng
+      nodejs # pour les serveurs MCP lancés via npx
+    ];
+    profile = ''
+      export LD_LIBRARY_PATH=/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+      export UV_PYTHON_DOWNLOADS=never
+      export UV_PYTHON=/usr/bin/python3.12
+    '';
+    runScript = "bash";
+  };
+
+  setupInner = pkgs.writeText "waifu-setup-inner.sh" ''
+    set -euo pipefail
+    STATE="$HOME/.local/share/waifu/olv"
+    mkdir -p "$STATE" "$HOME/.config/waifu"
+    # Code à jour, sans écraser la config, les modèles, l'historique ni le venv.
+    rsync -a --chmod=u+w --delete \
+      --exclude conf.yaml --exclude models/ --exclude cache/ \
+      --exclude chat_history/ --exclude .venv/ --exclude logs/ \
+      ${olv-tree}/ "$STATE/"
+    [ -f "$STATE/conf.yaml" ] || cp "$STATE/conf.waifu.yaml" "$STATE/conf.yaml"
+    [ -f "$HOME/.config/waifu/voice-rules.md" ] || \
+      install -m644 ${src}/persona/voice-rules.md "$HOME/.config/waifu/voice-rules.md"
+
+    # Voix française Piper (siwis, féminine), une seule fois.
+    V="$STATE/models/piper"; mkdir -p "$V"
+    base=https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium
+    for f in fr_FR-siwis-medium.onnx fr_FR-siwis-medium.onnx.json; do
+      [ -f "$V/$f" ] || curl -fL --retry 3 -o "$V/$f" "$base/$f"
+    done
+
+    cd "$STATE"
+    uv sync --frozen
+    # Extras absents de pyproject : Whisper (GPU) et Piper.
+    uv pip install --python .venv/bin/python \
+      faster-whisper piper-tts nvidia-cublas-cu12 'nvidia-cudnn-cu12==9.*'
+    echo "Installé dans $STATE. Lance : waifu-server (ou systemctl --user start waifu)"
+  '';
+
+  serverInner = pkgs.writeText "waifu-server-inner.sh" ''
+    set -euo pipefail
+    cd "$HOME/.local/share/waifu/olv" || { echo "Lance waifu-setup d'abord" >&2; exit 1; }
+    cuda_libs="$(.venv/bin/python -c 'import os, nvidia.cublas.lib, nvidia.cudnn.lib; print(os.path.dirname(nvidia.cublas.lib.__file__) + ":" + os.path.dirname(nvidia.cudnn.lib.__file__))' 2>/dev/null || true)"
+    export LD_LIBRARY_PATH="''${cuda_libs:+$cuda_libs:}$LD_LIBRARY_PATH"
+    # .venv/bin/python et pas `uv run` : uv run retirerait les extras.
+    exec .venv/bin/python run_server.py
+  '';
+
+  waifu-setup = pkgs.writeShellScriptBin "waifu-setup" ''
+    exec ${waifu-fhs}/bin/waifu-fhs ${setupInner}
+  '';
+
+  waifu-server = pkgs.writeShellScriptBin "waifu-server" ''
+    export WAIFU_SESSION=1
+    export WAIFU_CLAUDE_BIN="''${WAIFU_CLAUDE_BIN:-${pkgs.claude-code}/bin/claude}"
+    exec ${waifu-fhs}/bin/waifu-fhs ${serverInner}
+  '';
+
+  waifu-notify = pkgs.writeShellApplication {
+    name = "waifu-notify";
+    runtimeInputs = [ pkgs.jq pkgs.piper-tts pkgs.pipewire pkgs.libnotify pkgs.coreutils ];
+    text = builtins.readFile "${src}/hooks/waifu-notify.sh";
+  };
+
+  waifu-install-hooks = pkgs.writeShellApplication {
+    name = "waifu-install-hooks";
+    runtimeInputs = [ pkgs.jq pkgs.coreutils ];
+    text = builtins.readFile "${src}/hooks/install-hooks.sh";
+  };
+in
+{
+  inherit olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
+}

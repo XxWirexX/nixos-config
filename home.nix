@@ -3,6 +3,7 @@
 {
   imports = [
     ./impasto.nix
+    ./waifu.nix
   ];
 
   home.username = "wire";

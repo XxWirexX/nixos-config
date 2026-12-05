@@ -36,6 +36,13 @@
     # le flake suit nixos-unstable, et sans follows on profite de son cache binaire.
     aagl.url = "github:ezKEa/aagl-gtk-on-nix";
 
+    # Waifu (Aiko) : source d'Open-LLM-VTuber, épinglée sur le commit testé avec
+    # le patch claude_code_agent de waifu/. Pas un flake : juste le code.
+    waifu-olv = {
+      url = "github:Open-LLM-VTuber/Open-LLM-VTuber/992309c0aa19845960228f880013d4685fde93b5";
+      flake = false;
+    };
+
     # home-manager : gère ton home (dotfiles, programmes utilisateur)
     home-manager = {
       url = "github:nix-community/home-manager/release-26.05";
