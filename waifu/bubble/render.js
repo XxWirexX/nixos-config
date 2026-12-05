@@ -38,10 +38,12 @@ const R = (() => {
     const box = el('div', 'code');
     const head = el('div', 'code-head');
     head.append(el('span', 'lang', lang || 'code'));
-    const copy = el('button', 'copy', 'copier');
+    const copy = el('button', 'copy');
     copy.type = 'button';
+    copy.title = 'Copier';
+    copy.append(I.icon('copy'), 'copier');
     copy.addEventListener('click', () => {
-      navigator.clipboard?.writeText(code).then(() => { copy.textContent = 'copié ✓'; });
+      navigator.clipboard?.writeText(code).then(() => { copy.replaceChildren(I.icon('check'), 'copié'); });
     });
     head.append(copy);
     box.append(head);
@@ -163,9 +165,10 @@ const R = (() => {
     return home.path && s.startsWith(home.path) ? '~' + s.slice(home.path.length) : s;
   };
   const ICONS = {
-    Read: '📖', Edit: '✏️', MultiEdit: '✏️', Write: '📝', NotebookEdit: '📓', Bash: '⌨️',
-    Grep: '🔎', Glob: '🗂️', WebFetch: '🌐', WebSearch: '🌐', TodoWrite: '☑️',
-    Task: '🧩', Agent: '🧩', ExitPlanMode: '📋',
+    Read: 'file-text', Edit: 'pencil', MultiEdit: 'pencil', Write: 'file-plus',
+    NotebookEdit: 'pencil', Bash: 'terminal', Grep: 'search', Glob: 'folder',
+    WebFetch: 'globe', WebSearch: 'search', TodoWrite: 'list-checks',
+    Task: 'layers', Agent: 'layers', ExitPlanMode: 'clipboard-list',
   };
 
   // Phrase courte : « lit ~/x.py », « lance git status »…
@@ -209,8 +212,10 @@ const R = (() => {
     if (name === 'TodoWrite') {
       const ul = el('ul', 'todos');
       for (const t of i.todos || []) {
-        const mark = t.status === 'completed' ? '✓' : t.status === 'in_progress' ? '✱' : '○';
-        ul.append(el('li', t.status, `${mark} ${t.content}`));
+        const li = el('li', t.status);
+        li.append(I.icon(t.status === 'completed' ? 'circle-check' : t.status === 'in_progress' ? 'circle-dot' : 'circle'));
+        li.append(String(t.content || ''));
+        ul.append(li);
       }
       return ul;
     }
@@ -224,9 +229,11 @@ const R = (() => {
     const d = detail(ev.name, ev.input);
     const head = el(d ? 'details' : 'div', 'tool-body');
     const sum = el(d ? 'summary' : 'div', 'tool-head');
-    sum.append(el('span', 'tool-icon', ICONS[ev.name] || '🔧'));
+    sum.append(I.icon(ICONS[ev.name] || 'wrench', 'tool-icon'));
     sum.append(el('span', 'tool-text', summary(ev.name, ev.input)));
-    sum.append(el('span', 'badge'));
+    const badge = el('span', 'badge');
+    badge.append(I.icon('ellipsis'));
+    sum.append(badge);
     head.append(sum);
     if (d) {
       head.append(d);
@@ -240,6 +247,8 @@ const R = (() => {
   function toolResult(card, ev) {
     if (!card) return;
     card.classList.add(ev.is_error ? 'failed' : 'ok');
+    const badge = card.querySelector('.badge');
+    if (badge) I.set(badge, ev.is_error ? 'x' : 'check');
     const text = String(ev.content || '').trim();
     if (!text) return;
     const det = el('details', 'result');
