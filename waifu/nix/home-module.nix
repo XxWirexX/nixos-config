@@ -131,6 +131,7 @@ in
       };
       Service = {
         ExecStartPre = toString (pkgs.writeShellScript "waifu-wait-server" ''
+          rm -f "''${XDG_RUNTIME_DIR:-/tmp}/waifu-clicks"
           for _ in $(seq 180); do
             ${pkgs.curl}/bin/curl -fs -o /dev/null http://127.0.0.1:12393/ && exit 0
             sleep 1
@@ -140,6 +141,10 @@ in
         ExecStart = "${pkgsWaifu.waifu-desktop}/bin/waifu-desktop";
         Environment = [
           "WAIFU_START_MODE=${cfg.desktop.startMode}"
+          # Hyprland ignore la zone de clic (input region) des fenêtres :
+          # le passage des clics est géré côté Hyprland par no_focus (voir
+          # waifu/hyprland.lua). Electron garde donc toute sa surface cliquable.
+          "WAIFU_CLICK_THROUGH=0"
         ] ++ optional (cfg.desktop.petSize != null) "WAIFU_PET_SIZE=${cfg.desktop.petSize}";
         TimeoutStartSec = 200;
         Restart = "on-failure";
@@ -167,8 +172,11 @@ in
           no_anim = true,
           decorate = false,
           -- ne vole pas le focus à l'ouverture ; collée en haut à gauche
-          -- (en mode pet elle couvre l'écran, clics traversants par défaut)
           no_initial_focus = true,
+          -- clics traversants : Hyprland ignore la fenêtre pour la souris et le
+          -- clavier (il ne tient pas compte de la zone de clic d'Electron).
+          -- Super+Shift+Z l'enlève/le remet (mode édition).
+          no_focus = true,
           move = "0 0",
         }
         local function rule(name, match)
@@ -180,8 +188,9 @@ in
         rule("waifu-desktop-title", { title = "^Open-LLM-Vtuber$" })
         -- Super+Shift+A : basculer l'avatar entre mode pet (bureau) et fenêtre
         hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-toggle}/bin/waifu-desktop-toggle"))
-        -- Super+Shift+Z : mode pet, alterner clics traversants / édition
-        -- (édition = cliquer, glisser l'avatar et la bulle, écrire dans le chat)
+        -- Super+Shift+Z : alterner clics traversants / édition
+        -- (édition = cliquer, glisser l'avatar et la bulle, écrire dans le chat ;
+        -- la fenêtre transparente capte alors tous les clics de l'écran)
         hl.bind("SUPER + SHIFT + Z", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-clicks}/bin/waifu-desktop-clicks"))
       '';
     };

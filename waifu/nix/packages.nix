@@ -155,12 +155,29 @@ import numpy as np" \
     '';
   };
   # Bascule pet <-> fenêtre du client lancé par le service (sans barre système).
+  # Mode fenêtre ou pet : on repasse en mode édition (une fenêtre doit être cliquable).
   waifu-desktop-toggle = pkgs.writeShellScriptBin "waifu-desktop-toggle" ''
+    ${waifu-desktop-clicks}/bin/waifu-desktop-clicks edit >/dev/null 2>&1 || true
     exec systemctl --user kill --signal=SIGUSR2 --kill-whom=main waifu-desktop.service
   '';
   # Mode pet : alterne clics traversants <-> édition (déplacer avatar et bulle).
+  # Hyprland choisit la fenêtre sous la souris d'après son rectangle entier et
+  # ignore la zone de clic Wayland : on bascule donc la propriété no_focus de la
+  # fenêtre (hyprctl, config Lua >= 0.55). État gardé dans $XDG_RUNTIME_DIR.
+  # `waifu-desktop-clicks edit|through` force un mode.
   waifu-desktop-clicks = pkgs.writeShellScriptBin "waifu-desktop-clicks" ''
-    exec systemctl --user kill --signal=SIGWINCH --kill-whom=main waifu-desktop.service
+    state="''${XDG_RUNTIME_DIR:-/tmp}/waifu-clicks"
+    case "''${1:-}" in
+      edit|through) mode="$1" ;;
+      *) if [ "$(cat "$state" 2>/dev/null)" = edit ]; then mode=through; else mode=edit; fi ;;
+    esac
+    if [ "$mode" = edit ]; then val=0; msg="Aiko : mode édition (clique, glisse, écris ; Super+Shift+Z pour finir)"
+    else val=1; msg="Aiko : clics traversants"; fi
+    sel='class:^(waifu-desktop|open-llm-vtuber.*|Open-LLM-Vtuber)$'
+    out=$(hyprctl dispatch "hl.dsp.window.set_prop({ prop = \"no_focus\", value = \"$val\", window = \"$sel\" })" 2>&1)
+    echo "$mode" > "$state"
+    echo "$out"
+    hyprctl notify 1 3000 "rgb(ff88cc)" "$msg" >/dev/null 2>&1 || true
   '';
 in
 {
