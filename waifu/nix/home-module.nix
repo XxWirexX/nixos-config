@@ -100,7 +100,9 @@ in
         After = [ "graphical-session.target" "pipewire.service" ];
         PartOf = [ "graphical-session.target" ];
         # Ne démarre pas (sans erreur) tant que waifu-setup n'a pas été lancé.
-        ConditionPathExists = "%h/.local/share/waifu/olv/.venv/bin/python";
+        # pyvenv.cfg et pas .venv/bin/python : ce dernier est un lien vers
+        # /usr/bin/python3.12, qui n'existe que dans l'env FHS (systemd le voit cassé).
+        ConditionPathExists = "%h/.local/share/waifu/olv/.venv/pyvenv.cfg";
       };
       Service = {
         ExecStart = "${pkgsWaifu.waifu-server}/bin/waifu-server";
