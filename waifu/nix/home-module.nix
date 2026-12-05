@@ -61,6 +61,15 @@ in
         default = true;
         description = "Ouvrir le client bureau avec la session graphique (après le serveur).";
       };
+      petSize = mkOption {
+        type = types.strMatching "[0-9]+x[0-9]+";
+        default = "420x640";
+        description = ''
+          Taille (LxH) du cadre de l'avatar en mode « pet », placé en bas à droite.
+          Pas en plein écran : sous Wayland une fenêtre transparente plein écran
+          capte la souris et le focus clavier.
+        '';
+      };
       startMode = mkOption {
         type = types.enum [ "pet" "window" ];
         default = "pet";
@@ -127,7 +136,10 @@ in
           exit 1
         '');
         ExecStart = "${pkgsWaifu.waifu-desktop}/bin/waifu-desktop";
-        Environment = [ "WAIFU_START_MODE=${cfg.desktop.startMode}" ];
+        Environment = [
+          "WAIFU_START_MODE=${cfg.desktop.startMode}"
+          "WAIFU_PET_SIZE=${cfg.desktop.petSize}"
+        ];
         TimeoutStartSec = 200;
         Restart = "on-failure";
         RestartSec = 5;
@@ -153,6 +165,9 @@ in
           no_dim = true,
           no_anim = true,
           decorate = false,
+          -- ne vole pas le focus à l'ouverture ; cadre en bas à droite
+          no_initial_focus = true,
+          move = { "monitor_w - window_w - 24", "monitor_h - window_h - 24" },
         }
         local function rule(name, match)
           local r = { name = name, match = match }
