@@ -359,3 +359,31 @@ index 0000000..a677ff8
 +
 +  return null;
 +}
+diff --git a/src/renderer/src/hooks/utils/use-audio-task.ts b/src/renderer/src/hooks/utils/use-audio-task.ts
+index 602097d..3b35753 100644
+--- a/src/renderer/src/hooks/utils/use-audio-task.ts
++++ b/src/renderer/src/hooks/utils/use-audio-task.ts
+@@ -115,8 +115,9 @@ export const useAudioTask = () => {
+ 
+     const { audioBase64, displayText, expressions, forwarded } = options;
+ 
+-    // Update display text
+-    if (displayText) {
++    // Update display text (Waifu : un paquet muet sans texte ne porte qu'une
++    // expression d'état, rien à afficher)
++    if (displayText && (displayText.text || audioBase64)) {
+       appendText(displayText.text);
+       appendAI(displayText.text, displayText.name, displayText.avatar);
+       if (audioBase64) {
+@@ -248,6 +249,11 @@ export const useAudioTask = () => {
+ 
+         audio.load();
+       } else {
++        // Waifu : expression d'état (réfléchit, travaille…) envoyée sans audio
++        const lappAdapter = (window as any).getLAppAdapter?.();
++        if (lappAdapter && expressions?.[0] !== undefined) {
++          setExpression(expressions[0], lappAdapter, `Set expression to: ${expressions[0]}`);
++        }
+         resolve();
+       }
+     } catch (error) {
