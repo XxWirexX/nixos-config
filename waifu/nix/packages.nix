@@ -1,4 +1,4 @@
-{ pkgs, olv-src, src }:
+{ pkgs, olv-src, olv-web, src }:
 let
   inherit (pkgs) lib;
 
@@ -6,6 +6,10 @@ let
   olv-tree = pkgs.runCommand "open-llm-vtuber-claude" { nativeBuildInputs = [ pkgs.patch ]; } ''
     cp -r ${olv-src} $out
     chmod -R u+w $out
+    # Interface web : sous-module git, fourni à part.
+    rm -rf $out/frontend
+    cp -r ${olv-web} $out/frontend
+    chmod -R u+w $out/frontend
     cd $out
     patch -p1 < ${src}/patches/olv-claude-code-agent.patch
     cp ${src}/agent/claude_session.py ${src}/agent/claude_code_agent.py \

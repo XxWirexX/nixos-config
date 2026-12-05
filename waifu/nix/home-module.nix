@@ -7,6 +7,7 @@ let
   pkgsWaifu = import ./packages.nix {
     inherit pkgs;
     olv-src = inputs.waifu-olv;
+    olv-web = inputs.waifu-olv-web;
     src = ../.;
   };
   inherit (lib) mkEnableOption mkOption mkIf types optional;
