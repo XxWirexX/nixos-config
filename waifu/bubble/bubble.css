@@ -21,6 +21,21 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
   border: 1px solid rgba(255, 136, 204, 0.35); border-radius: var(--radius); overflow: hidden;
   position: relative; }
 [hidden] { display: none !important; }
+/* Icônes SVG (icons.js) */
+.ico { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
+[data-icon] { display: inline-flex; }
+.icon { display: inline-flex; align-items: center; justify-content: center; }
+.chip .ico, .menu-item .ico, .copy .ico, .tool .ico, .perm-title .ico, ul.todos .ico { width: 14px; height: 14px; }
+.chip { display: inline-flex; align-items: center; gap: 5px; }
+.select-wrap { position: relative; display: inline-flex; align-items: center; max-width: 60%; }
+.select-wrap .chip { max-width: 100%; padding-right: 24px; }
+.select-wrap .chev { position: absolute; right: 8px; pointer-events: none; color: var(--muted); }
+.menu-item { display: flex !important; align-items: center; gap: 8px; }
+.menu-item span { overflow: hidden; text-overflow: ellipsis; }
+.copy { display: inline-flex; align-items: center; gap: 4px; }
+.perm-title { display: flex; align-items: center; gap: 6px; }
+.perm-title .ico { color: var(--warn); }
+ul.todos li { display: flex; align-items: center; gap: 6px; }
 
 /* Barre de déplacement : toute la zone .drag déplace la fenêtre. */
 .drag { -webkit-app-region: drag; display: flex; align-items: center; gap: 8px;
@@ -96,9 +111,9 @@ pre.cmd { color: var(--warn); white-space: pre-wrap; }
 .tool summary { cursor: pointer; list-style: none; }
 .tool summary::-webkit-details-marker { display: none; }
 .tool-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tool .badge::after { content: '…'; color: var(--muted); }
-.tool.ok .badge::after { content: '✓'; color: var(--add); }
-.tool.failed .badge::after { content: '✗'; color: var(--del); }
+.tool .badge { color: var(--muted); display: inline-flex; }
+.tool.ok .badge { color: var(--add); }
+.tool.failed .badge { color: var(--del); }
 .tool details.result summary { color: var(--muted); font-size: 11px; }
 .tool details.result pre { max-height: 180px; overflow: auto; color: var(--muted); }
 .tool.failed details.result pre { color: var(--del); }

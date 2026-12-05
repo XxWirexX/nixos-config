@@ -41,10 +41,10 @@ index 148da79..39d439e 100644
      if (window) {
 diff --git a/src/main/waifu-bubble.ts b/src/main/waifu-bubble.ts
 new file mode 100644
-index 0000000..2cede3a
+index 0000000..0f5639d
 --- /dev/null
 +++ b/src/main/waifu-bubble.ts
-@@ -0,0 +1,149 @@
+@@ -0,0 +1,157 @@
 +// Waifu (NixOS) : bulle de chat dans sa propre fenêtre.
 +// Sous Hyprland l'avatar plein écran laisse passer les clics (règle no_focus),
 +// il ne peut donc plus recevoir de clic : la saisie vit dans cette petite
@@ -133,8 +133,10 @@ index 0000000..2cede3a
 +  // et part vers la bulle ; les réponses (Accepter/Refuser, niveau, dossier)
 +  // repartent par le même chemin. Socket Unix : aucune page web ne peut s'y
 +  // connecter, seul ce processus le fait.
-+  const sockPath = process.env.WAIFU_CODE_SOCKET
-+    || join(process.env.XDG_RUNTIME_DIR || '/tmp', 'waifu', 'code.sock');
++  // Même règle que code_hub.py : $XDG_RUNTIME_DIR, sinon /run/user/<uid>.
++  const runtimeDir = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`;
++  const sockPath = process.env.WAIFU_CODE_SOCKET || join(runtimeDir, 'waifu', 'code.sock');
++  console.log(`[waifu] canal code : ${sockPath}`);
 +  let sock: Socket | null = null;
 +  let connected = false;
 +  let backlog: string[] = []; // événements depuis la connexion, rejoués à la bulle
@@ -143,12 +145,14 @@ index 0000000..2cede3a
 +    if (backlog.length > 800) backlog = backlog.slice(-600);
 +    bubble?.webContents.send('waifu-code-event', line);
 +  };
++  let lastErr = '';
 +  const connectCode = (): void => {
 +    let buf = '';
 +    const s = connect(sockPath);
 +    s.setEncoding('utf8');
 +    s.on('connect', () => {
-+      sock = s; connected = true; backlog = [];
++      sock = s; connected = true; backlog = []; lastErr = '';
++      console.log('[waifu] canal code connecté');
 +      bubble?.webContents.send('waifu-code-event', '{"t":"connected"}');
 +    });
 +    s.on('data', (chunk: string) => {
@@ -161,7 +165,11 @@ index 0000000..2cede3a
 +        i = buf.indexOf('\n');
 +      }
 +    });
-+    s.on('error', () => {});
++    s.on('error', (err: NodeJS.ErrnoException) => {
++      // Une seule ligne par type d'erreur (ENOENT : serveur pas lancé, ECONNREFUSED : socket morte).
++      if (err.code !== lastErr) console.warn(`[waifu] canal code : ${err.code || err.message}`);
++      lastErr = err.code || '';
++    });
 +    s.on('close', () => {
 +      if (connected) bubble?.webContents.send('waifu-code-event', '{"t":"disconnected"}');
 +      sock = null; connected = false;

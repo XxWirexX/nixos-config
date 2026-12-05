@@ -44,7 +44,8 @@ MODE_LABELS = {
 
 
 def default_socket_path() -> str:
-    base = os.environ.get("XDG_RUNTIME_DIR") or os.path.expanduser("~/.local/state")
+    # Même règle que waifu-bubble.ts : $XDG_RUNTIME_DIR, sinon /run/user/<uid>.
+    base = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     return os.path.join(base, "waifu", "code.sock")
 
 
@@ -183,19 +184,39 @@ class CodeHub:
         self.controller: Optional[Controller] = None
         self._server: Optional[asyncio.AbstractServer] = None
         self._start_lock: Optional[asyncio.Lock] = None
+        self._lock_loop: Optional[asyncio.AbstractEventLoop] = None
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self.path_hint: Optional[str] = None  # code_socket de la config
         self._ids = 0
         self.connect_grace = 15.0  # secondes d'attente d'une bulle avant de refuser
 
     # ------------------------------------------------------------ serveur
     async def ensure_started(self, path: Optional[str] = None) -> None:
-        if self._server:
+        """Ouvre la socket dans la boucle asyncio EN COURS.
+
+        Open-LLM-VTuber crée l'agent dans une boucle temporaire
+        (asyncio.run(server.initialize())) puis sert dans celle d'uvicorn : un
+        serveur ouvert dans la première meurt avec elle. On rouvre donc la
+        socket dès qu'on est appelé depuis une autre boucle.
+        """
+        loop = asyncio.get_running_loop()
+        if self._server is not None and self._loop is loop:
             return
-        if self._start_lock is None:
+        if self._start_lock is None or self._lock_loop is not loop:
             self._start_lock = asyncio.Lock()
+            self._lock_loop = loop
         async with self._start_lock:
-            if self._server:
+            if self._server is not None and self._loop is loop:
                 return
-            self.path = os.path.expandvars(os.path.expanduser(path or default_socket_path()))
+            if self._server is not None:
+                logger.info("[bulle] nouvelle boucle asyncio : réouverture du canal code")
+                self._server = None
+                self.clients.clear()
+                for fut in self.pending.values():
+                    fut.cancel()
+                self.pending.clear()
+            self.path = os.path.expandvars(os.path.expanduser(
+                path or self.path_hint or default_socket_path()))
             d = Path(self.path).parent
             d.mkdir(parents=True, exist_ok=True)
             os.chmod(d, 0o700)
@@ -203,8 +224,9 @@ class CodeHub:
             self._server = await asyncio.start_unix_server(
                 self._client, path=self.path, limit=16 * 1024 * 1024
             )
+            self._loop = loop
             os.chmod(self.path, 0o600)
-            logger.info(f"[bulle] canal code : {self.path}")
+            logger.info(f"[bulle] canal code ouvert : {self.path}")
 
     async def close(self) -> None:
         if self._server:

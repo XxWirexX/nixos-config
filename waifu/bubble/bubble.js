@@ -105,7 +105,7 @@ function permissionCard(ev) {
   const card = R.el('div', 'perm');
   card.dataset.id = ev.id;
   const title = R.el('div', 'perm-title');
-  title.append(R.el('strong', null, 'Claude veut '));
+  title.append(I.icon('shield-alert'), R.el('strong', null, 'Claude veut '));
   title.append(VERBS[ev.tool] || `utiliser ${ev.tool}`);
   card.append(title);
   card.append(R.el('div', 'perm-what', R.summary(ev.tool, ev.input)));
@@ -166,22 +166,23 @@ function dirsMenu() {
   const m = $('dirs');
   if (!m.hidden) { m.hidden = true; return; }
   const items = [];
-  const item = (label, title, fn, cls = '') => {
-    const b = R.el('button', `menu-item ${cls}`, label);
+  const item = (ico, label, title, fn, cls = '') => {
+    const b = R.el('button', `menu-item ${cls}`);
+    b.append(I.icon(ico), R.el('span', null, label));
     b.type = 'button';
     b.title = title || '';
     b.addEventListener('click', () => { m.hidden = true; fn(); });
     items.push(b);
   };
-  item(`📍 ${R.short(status.cwd)}`, 'Dossier actuel', () => {}, 'current');
+  item('map-pin', R.short(status.cwd), 'Dossier actuel', () => {}, 'current');
   for (const d of status.recent || []) {
-    item(R.short(d), d, () => window.aiko.code({ cmd: 'set_cwd', path: d }));
+    item('folder', R.short(d), d, () => window.aiko.code({ cmd: 'set_cwd', path: d }));
   }
-  item('Parcourir…', 'Choisir un autre dossier', async () => {
+  item('folder-open', 'Parcourir…', 'Choisir un autre dossier', async () => {
     const p = await window.aiko.pickDir(status.cwd);
     if (p) window.aiko.code({ cmd: 'set_cwd', path: p });
   });
-  item('Nouvelle conversation', 'Oublier la conversation de ce dossier', () => window.aiko.code({ cmd: 'new_conversation' }), 'danger');
+  item('plus', 'Nouvelle conversation', 'Oublier la conversation de ce dossier', () => window.aiko.code({ cmd: 'new_conversation' }), 'danger');
   m.replaceChildren(...items);
   m.hidden = false;
 }
@@ -245,10 +246,15 @@ window.aiko.onCode((ev) => {
 
 // ------------------------------------------- état de l'avatar (voix, micro)
 let fallback = null;
+let micShown = false;
 window.aiko.onState((s) => {
   aiState = s.aiState;
   showState();
   $('mic').classList.toggle('on', !!s.micOn);
+  if (micShown !== !!s.micOn) {
+    micShown = !!s.micOn;
+    I.set($('mic'), micShown ? 'mic' : 'mic-off');
+  }
   if (live) return;
   // Sans le canal code : dernière réplique d'Aiko, comme avant.
   if (!fallback || !fallback.isConnected) fallback = add(R.el('div', 'msg ai'));

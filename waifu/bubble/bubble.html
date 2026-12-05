@@ -13,24 +13,25 @@
     <header class="drag">
       <span class="name">Aiko</span>
       <span id="state" class="state"></span>
-      <button id="hide" class="icon" title="Masquer (Super+Shift+X)">✕</button>
+      <button id="hide" class="icon" title="Masquer (Super+Shift+X)"><span data-icon="x"></span></button>
     </header>
     <!-- Barre Claude Code : dossier de travail et niveau de permission. -->
     <nav id="bar" class="bar" hidden>
-      <button id="cwd" class="chip" title="Dossier de travail de Claude">📁 <span id="cwd-name">~</span></button>
-      <select id="mode" class="chip" title="Ce que Claude peut faire sans demander"></select>
+      <button id="cwd" class="chip" title="Dossier de travail de Claude"><span data-icon="folder"></span><span id="cwd-name">~</span></button>
+      <label class="select-wrap"><select id="mode" class="chip" title="Ce que Claude peut faire sans demander"></select><span class="chev" data-icon="chevron-down"></span></label>
     </nav>
     <div id="dirs" class="menu" hidden></div>
     <section id="log" class="log"></section>
     <!-- Demandes de permission en attente (Accepter / Refuser). -->
     <section id="perms" class="perms"></section>
     <form id="form" class="input">
-      <button type="button" id="mic" class="icon" title="Micro">🎤</button>
+      <button type="button" id="mic" class="icon" title="Micro"><span data-icon="mic-off"></span></button>
       <input id="text" type="text" autocomplete="off" placeholder="Écris à Aiko…">
-      <button type="button" id="stop" class="icon" title="Interrompre (Échap)">✋</button>
-      <button type="submit" class="icon send" title="Envoyer">➤</button>
+      <button type="button" id="stop" class="icon" title="Interrompre (Échap)"><span data-icon="square"></span></button>
+      <button type="submit" class="icon send" title="Envoyer"><span data-icon="send"></span></button>
     </form>
   </main>
+  <script src="icons.js"></script>
   <script src="render.js"></script>
   <script src="bubble.js"></script>
 </body>
