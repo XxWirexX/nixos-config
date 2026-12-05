@@ -62,12 +62,12 @@ in
         description = "Ouvrir le client bureau avec la session graphique (après le serveur).";
       };
       petSize = mkOption {
-        type = types.strMatching "[0-9]+x[0-9]+";
-        default = "420x640";
+        type = types.nullOr (types.strMatching "[0-9]+x[0-9]+");
+        default = null;
+        example = "420x640";
         description = ''
-          Taille (LxH) du cadre de l'avatar en mode « pet », placé en bas à droite.
-          Pas en plein écran : sous Wayland une fenêtre transparente plein écran
-          capte la souris et le focus clavier.
+          Taille (LxH) de la fenêtre en mode « pet ». null = tout l'écran, pour
+          pouvoir placer l'avatar et la bulle où tu veux (mode édition).
         '';
       };
       startMode = mkOption {
@@ -98,7 +98,9 @@ in
       [ pkgsWaifu.waifu-setup pkgsWaifu.waifu-server pkgsWaifu.waifu-fhs ]
       ++ optional cfg.hooks.enable pkgsWaifu.waifu-notify
       ++ optional cfg.hooks.enable pkgsWaifu.waifu-install-hooks
-      ++ lib.optionals cfg.desktop.enable [ pkgsWaifu.waifu-desktop pkgsWaifu.waifu-desktop-toggle ];
+      ++ lib.optionals cfg.desktop.enable [
+        pkgsWaifu.waifu-desktop pkgsWaifu.waifu-desktop-toggle pkgsWaifu.waifu-desktop-clicks
+      ];
 
     systemd.user.services.waifu = {
       Unit = {
@@ -138,8 +140,7 @@ in
         ExecStart = "${pkgsWaifu.waifu-desktop}/bin/waifu-desktop";
         Environment = [
           "WAIFU_START_MODE=${cfg.desktop.startMode}"
-          "WAIFU_PET_SIZE=${cfg.desktop.petSize}"
-        ];
+        ] ++ optional (cfg.desktop.petSize != null) "WAIFU_PET_SIZE=${cfg.desktop.petSize}";
         TimeoutStartSec = 200;
         Restart = "on-failure";
         RestartSec = 5;
@@ -165,9 +166,10 @@ in
           no_dim = true,
           no_anim = true,
           decorate = false,
-          -- ne vole pas le focus à l'ouverture ; cadre en bas à droite
+          -- ne vole pas le focus à l'ouverture ; collée en haut à gauche
+          -- (en mode pet elle couvre l'écran, clics traversants par défaut)
           no_initial_focus = true,
-          move = { "monitor_w - window_w - 24", "monitor_h - window_h - 24" },
+          move = "0 0",
         }
         local function rule(name, match)
           local r = { name = name, match = match }
@@ -178,6 +180,9 @@ in
         rule("waifu-desktop-title", { title = "^Open-LLM-Vtuber$" })
         -- Super+Shift+A : basculer l'avatar entre mode pet (bureau) et fenêtre
         hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-toggle}/bin/waifu-desktop-toggle"))
+        -- Super+Shift+Z : mode pet, alterner clics traversants / édition
+        -- (édition = cliquer, glisser l'avatar et la bulle, écrire dans le chat)
+        hl.bind("SUPER + SHIFT + Z", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-clicks}/bin/waifu-desktop-clicks"))
       '';
     };
   };
