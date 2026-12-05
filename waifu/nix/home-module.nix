@@ -79,7 +79,7 @@ in
         Écrire les règles de fenêtre Hyprland (Lua, >= 0.55) du client bureau dans
         ~/.config/waifu/hyprland.lua. Ta config Hyprland vient d'Impasto
         (~/.config/hypr est un lien vers le clone) : ajoute-y toi-même
-        `pcall(require, "${config.xdg.configHome}/waifu/hyprland")`.
+        `pcall(dofile, "${config.xdg.configHome}/waifu/hyprland.lua")` (dofile : require lirait le « . » de .config comme un séparateur).
       '';
     };
   };

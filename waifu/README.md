@@ -59,4 +59,4 @@ python3 -I /tmp/waifu-test/tests/test_claude_session.py   # Python standard suff
 - Client bureau (`waifu-desktop`, Electron construit depuis Open-LLM-VTuber-Web v1.2.1) :
   il s'ouvre avec le serveur. Mode « pet » transparent via le menu de son icône dans la barre.
   Règles Hyprland (Lua) dans `~/.config/waifu/hyprland.lua`, à charger depuis ta config Impasto avec
-  `pcall(require, "/home/wire/.config/waifu/hyprland")`.
+  `pcall(dofile, "/home/wire/.config/waifu/hyprland.lua")` (déjà fait dans le fork Impasto).
