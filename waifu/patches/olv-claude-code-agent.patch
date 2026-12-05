@@ -64,10 +64,10 @@ index 4892a23..1f7e892 100644
          else:
              raise ValueError(f"Unsupported agent type: {conversation_agent_choice}")
 diff --git a/src/open_llm_vtuber/config_manager/agent.py b/src/open_llm_vtuber/config_manager/agent.py
-index b257d60..af64549 100644
+index b257d60..8fae261 100644
 --- a/src/open_llm_vtuber/config_manager/agent.py
 +++ b/src/open_llm_vtuber/config_manager/agent.py
-@@ -172,6 +172,42 @@ class LettaConfig(I18nMixin, BaseModel):
+@@ -172,6 +172,52 @@ class LettaConfig(I18nMixin, BaseModel):
      }
  
  
@@ -90,6 +90,16 @@ index b257d60..af64549 100644
 +    resume: bool = Field(True, alias="resume")
 +    session_name: str = Field("waifu", alias="session_name")
 +    tool_announcement: Optional[str] = Field("Attends, je regarde ça.", alias="tool_announcement")
++    # Bulle : demandes de permission Accepter/Refuser et affichage du code.
++    permission_prompt: bool = Field(True, alias="permission_prompt")
++    code_socket: str = Field("", alias="code_socket")
++    permission_timeout: float = Field(600, alias="permission_timeout")
++    permission_announcement: Optional[str] = Field(
++        "J'ai besoin de ton accord, regarde la bulle.", alias="permission_announcement"
++    )
++    code_announcement: Optional[str] = Field(
++        "Je t'ai mis le code dans la bulle.", alias="code_announcement"
++    )
 +    extra_args: List[str] = Field(default_factory=list, alias="extra_args")
 +    faster_first_response: Optional[bool] = Field(True, alias="faster_first_response")
 +    segment_method: Literal["regex", "pysbd"] = Field("pysbd", alias="segment_method")
@@ -110,7 +120,7 @@ index b257d60..af64549 100644
  class AgentSettings(I18nMixin, BaseModel):
      """Settings for different types of agents."""
  
-@@ -181,6 +217,9 @@ class AgentSettings(I18nMixin, BaseModel):
+@@ -181,6 +227,9 @@ class AgentSettings(I18nMixin, BaseModel):
      mem0_agent: Optional[Mem0Config] = Field(None, alias="mem0_agent")
      hume_ai_agent: Optional[HumeAIConfig] = Field(None, alias="hume_ai_agent")
      letta_agent: Optional[LettaConfig] = Field(None, alias="letta_agent")
@@ -120,7 +130,7 @@ index b257d60..af64549 100644
  
      DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
          "basic_memory_agent": Description(
-@@ -200,7 +239,11 @@ class AgentConfig(I18nMixin, BaseModel):
+@@ -200,7 +249,11 @@ class AgentConfig(I18nMixin, BaseModel):
      """This class contains all of the configurations related to agent."""
  
      conversation_agent_choice: Literal[
