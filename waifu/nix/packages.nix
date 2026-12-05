@@ -38,7 +38,8 @@ let
     STATE="$HOME/.local/share/waifu/olv"
     mkdir -p "$STATE" "$HOME/.config/waifu"
     # Code à jour, sans écraser la config, les modèles, l'historique ni le venv.
-    rsync -a --chmod=u+w --delete \
+    # -rlpt et pas -a : dans l'env FHS, garder le groupe du store (chgrp) échoue.
+    rsync -rlpt --chmod=u+w --delete \
       --exclude conf.yaml --exclude models/ --exclude cache/ \
       --exclude chat_history/ --exclude .venv/ --exclude logs/ \
       ${olv-tree}/ "$STATE/"
