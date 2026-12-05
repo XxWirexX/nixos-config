@@ -79,7 +79,7 @@ in
         Écrire les règles de fenêtre Hyprland (Lua, >= 0.55) du client bureau dans
         ~/.config/waifu/hyprland.lua. Ta config Hyprland vient d'Impasto
         (~/.config/hypr est un lien vers le clone) : ajoute-y toi-même
-        `pcall(require, "${config.xdg.configHome}/waifu/hyprland")`.
+        `pcall(dofile, "${config.xdg.configHome}/waifu/hyprland.lua")` (dofile : require lirait le « . » de .config comme un séparateur).
       '';
     };
   };
@@ -141,16 +141,26 @@ in
     xdg.configFile."waifu/hyprland.lua" = mkIf cfg.hyprland.enable {
       text = ''
         -- Aiko (waifu) : règles générées par nixos-config/waifu, ne pas modifier ici.
-        hl.window_rule({
-          name = "waifu-desktop",
-          match = { class = "^(waifu-desktop|open-llm-vtuber.*)$" },
+        -- Deux règles : par classe (app_id Wayland) et par titre, au cas où
+        -- l'app_id d'Electron ne serait pas celui attendu.
+        local waifu = {
           float = true,
           pin = true,
           border_size = 0,
+          rounding = 0,
           no_shadow = true,
           no_blur = true,
+          no_dim = true,
           no_anim = true,
-        })
+          decorate = false,
+        }
+        local function rule(name, match)
+          local r = { name = name, match = match }
+          for k, v in pairs(waifu) do r[k] = v end
+          hl.window_rule(r)
+        end
+        rule("waifu-desktop-class", { class = "^(waifu-desktop|open-llm-vtuber.*|Open-LLM-Vtuber)$" })
+        rule("waifu-desktop-title", { title = "^Open-LLM-Vtuber$" })
         -- Super+Shift+A : basculer l'avatar entre mode pet (bureau) et fenêtre
         hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-toggle}/bin/waifu-desktop-toggle"))
       '';
