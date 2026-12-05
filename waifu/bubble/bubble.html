@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+  <title>Aiko-bulle</title>
+  <link rel="stylesheet" href="bubble.css">
+</head>
+<body>
+  <!-- Bulle de chat d'Aiko : fenêtre séparée, toujours cliquable.
+       Glisser la barre du haut pour la déplacer. Fichiers : bubble.html/.css/.js -->
+  <main class="bubble">
+    <header class="drag">
+      <span class="name">Aiko</span>
+      <span id="state" class="state"></span>
+      <button id="hide" class="icon" title="Masquer (Super+Shift+X)">✕</button>
+    </header>
+    <section id="reply" class="reply">…</section>
+    <form id="form" class="input">
+      <button type="button" id="mic" class="icon" title="Micro">🎤</button>
+      <input id="text" type="text" autocomplete="off" placeholder="Écris à Aiko…">
+      <button type="button" id="stop" class="icon" title="Interrompre">✋</button>
+      <button type="submit" class="icon send" title="Envoyer">➤</button>
+    </form>
+  </main>
+  <script src="bubble.js"></script>
+</body>
+</html>

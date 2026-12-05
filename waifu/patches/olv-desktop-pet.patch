@@ -1,15 +1,16 @@
 diff --git a/src/main/index.ts b/src/main/index.ts
-index 148da79..b2b4534 100644
+index 148da79..39d439e 100644
 --- a/src/main/index.ts
 +++ b/src/main/index.ts
-@@ -1,5 +1,5 @@
- /* eslint-disable no-shadow */
--import { app, ipcMain, globalShortcut, desktopCapturer } from "electron";
-+import { app, ipcMain, globalShortcut, desktopCapturer, Notification } from "electron";
+@@ -3,6 +3,7 @@ import { app, ipcMain, globalShortcut, desktopCapturer } from "electron";
  import { electronApp, optimizer } from "@electron-toolkit/utils";
  import { WindowManager } from "./window-manager";
  import { MenuManager } from "./menu-manager";
-@@ -111,6 +111,34 @@ app.whenReady().then(() => {
++import { setupWaifuBubble } from "./waifu-bubble";
+ 
+ let windowManager: WindowManager;
+ let menuManager: MenuManager;
+@@ -111,6 +112,28 @@ app.whenReady().then(() => {
  
    setupIPC();
  
@@ -21,18 +22,12 @@ index 148da79..b2b4534 100644
 +    menuManager.setMode(next);
 +  };
 +  process.on("SIGUSR2", toggleMode);
-+  process.on("SIGWINCH", () => {
-+    const through = windowManager.waifuToggleClickThrough();
-+    if (Notification.isSupported()) {
-+      new Notification({
-+        title: "Aiko",
-+        body: through
-+          ? "Clics traversants : l'avatar laisse passer la souris."
-+          : "Mode édition : déplace l'avatar et la bulle, puis rebascule.",
-+        silent: true,
-+      }).show();
-+    }
-+  });
++  // Bulle de chat séparée (voir waifu-bubble.ts) ; SIGWINCH l'affiche/la masque.
++  const waifuBubble = setupWaifuBubble(
++    () => windowManager.getWindow(),
++    () => windowManager.getCurrentMode(),
++  );
++  process.on("SIGWINCH", () => waifuBubble.toggle());
 +  if (process.env.WAIFU_START_MODE === "pet") {
 +    window.webContents.once("did-finish-load", () => {
 +      setTimeout(() => {
@@ -44,6 +39,101 @@ index 148da79..b2b4534 100644
    app.on("activate", () => {
      const window = windowManager.getWindow();
      if (window) {
+diff --git a/src/main/waifu-bubble.ts b/src/main/waifu-bubble.ts
+new file mode 100644
+index 0000000..7f797e3
+--- /dev/null
++++ b/src/main/waifu-bubble.ts
+@@ -0,0 +1,89 @@
++// Waifu (NixOS) : bulle de chat dans sa propre fenêtre.
++// Sous Hyprland l'avatar plein écran laisse passer les clics (règle no_focus),
++// il ne peut donc plus recevoir de clic : la saisie vit dans cette petite
++// fenêtre, toujours cliquable et déplaçable. Son interface (HTML/CSS/JS) est
++// chargée depuis WAIFU_BUBBLE_DIR, hors du client, pour être retouchée sans
++// recompiler Electron. Désactivée si WAIFU_BUBBLE_DIR est vide ou WAIFU_BUBBLE=0.
++import { BrowserWindow, ipcMain } from 'electron';
++import { join } from 'path';
++import { existsSync } from 'fs';
++
++export const WAIFU_BUBBLE_TITLE = 'Aiko-bulle';
++
++export function setupWaifuBubble(
++  getAvatar: () => BrowserWindow | null,
++  getMode: () => string,
++): { sync: () => void; toggle: () => void } {
++  const dir = process.env.WAIFU_BUBBLE_DIR || '';
++  const enabled = process.platform === 'linux'
++    && process.env.WAIFU_BUBBLE !== '0'
++    && dir !== '' && existsSync(join(dir, 'bubble.html'));
++
++  ipcMain.handle('waifu-bubble-enabled', () => enabled);
++  if (!enabled) return { sync: () => {}, toggle: () => {} };
++
++  const [w, h] = (process.env.WAIFU_BUBBLE_SIZE || '380x240').split('x').map((n) => parseInt(n, 10));
++  let bubble: BrowserWindow | null = null;
++  let last: unknown = null;
++
++  const create = (): void => {
++    bubble = new BrowserWindow({
++      width: w || 380,
++      height: h || 240,
++      title: WAIFU_BUBBLE_TITLE,
++      frame: false,
++      transparent: true,
++      backgroundColor: '#00000000',
++      hasShadow: false,
++      resizable: true,
++      alwaysOnTop: true,
++      skipTaskbar: true,
++      show: false,
++      webPreferences: {
++        preload: join(dir, 'preload.js'),
++        contextIsolation: true,
++        sandbox: true,
++        nodeIntegration: false,
++      },
++    });
++    // Titre fixe : les règles Hyprland reconnaissent la bulle à son titre.
++    bubble.on('page-title-updated', (e) => e.preventDefault());
++    // ready-to-show n'arrive pas sous Wayland pour une fenêtre cachée : on
++    // l'affiche une fois la page chargée.
++    bubble.webContents.once('did-finish-load', () => bubble?.showInactive());
++    bubble.on('closed', () => { bubble = null; });
++    bubble.loadFile(join(dir, 'bubble.html'));
++  };
++
++  const sync = (): void => {
++    if (getMode() === 'pet') {
++      if (!bubble) create();
++      else if (!bubble.isVisible()) bubble.showInactive();
++    } else {
++      bubble?.hide();
++    }
++  };
++
++  const toAvatar = (channel: string, ...args: unknown[]): void => {
++    getAvatar()?.webContents.send(channel, ...args);
++  };
++  ipcMain.on('waifu-bubble-send', (_e, text: string) => toAvatar('waifu-bubble-text', text));
++  ipcMain.on('waifu-bubble-mic', () => toAvatar('waifu-bubble-mic'));
++  ipcMain.on('waifu-bubble-interrupt', () => toAvatar('waifu-bubble-interrupt'));
++  ipcMain.on('waifu-bubble-hide', () => bubble?.hide());
++  ipcMain.on('waifu-bubble-update', (_e, state) => {
++    last = state;
++    bubble?.webContents.send('waifu-bubble-state', state);
++  });
++  ipcMain.on('waifu-bubble-ready', (e) => {
++    if (last) e.sender.send('waifu-bubble-state', last);
++  });
++  ipcMain.on('mode-change-rendered', () => setTimeout(sync, 200));
++
++  const toggle = (): void => {
++    if (bubble?.isVisible()) bubble.hide();
++    else if (getMode() === 'pet') sync();
++  };
++
++  return { sync, toggle };
++}
 diff --git a/src/main/window-manager.ts b/src/main/window-manager.ts
 index dccbb7f..9adb230 100644
 --- a/src/main/window-manager.ts
@@ -150,3 +240,122 @@ index dccbb7f..9adb230 100644
      this.forceIgnoreMouse = !this.forceIgnoreMouse;
  
      // Apply the new setting immediately
+diff --git a/src/renderer/src/App.tsx b/src/renderer/src/App.tsx
+index 9fb874e..8d5b2c1 100644
+--- a/src/renderer/src/App.tsx
++++ b/src/renderer/src/App.tsx
+@@ -19,6 +19,7 @@ import { VADProvider } from "./context/vad-context";
+ import { Live2D } from "./components/canvas/live2d";
+ import TitleBar from "./components/electron/title-bar";
+ import { InputSubtitle } from "./components/electron/input-subtitle";
++import { WaifuBubbleBridge } from "./components/electron/waifu-bubble-bridge";
+ import { ProactiveSpeakProvider } from "./context/proactive-speak-context";
+ import { ScreenCaptureProvider } from "./context/screen-capture-context";
+ import { GroupProvider } from "./context/group-context";
+@@ -34,6 +35,15 @@ function AppContent(): JSX.Element {
+   const [showSidebar, setShowSidebar] = useState(true);
+   const [isFooterCollapsed, setIsFooterCollapsed] = useState(false);
+   const { mode } = useMode();
++  // Waifu : la bulle vit-elle dans sa propre fenêtre ? (null tant qu'inconnu)
++  const [waifuBubble, setWaifuBubble] = useState<boolean | null>(null);
++  useEffect(() => {
++    const ipc = (window as any).electron?.ipcRenderer;
++    if (!ipc) { setWaifuBubble(false); return; }
++    ipc.invoke("waifu-bubble-enabled")
++      .then((v: unknown) => setWaifuBubble(v === true))
++      .catch(() => setWaifuBubble(false));
++  }, []);
+   const isElectron = window.api !== undefined;
+   const live2dContainerRef = useRef<HTMLDivElement>(null);
+ 
+@@ -150,7 +160,9 @@ function AppContent(): JSX.Element {
+       )}
+ 
+       {/* Conditional Rendering of Pet Mode UI */}
+-      {mode === "pet" && <InputSubtitle />}
++      {/* Waifu : bulle dans sa propre fenêtre si activée, sinon bulle d'origine */}
++      {mode === "pet" && waifuBubble === false && <InputSubtitle />}
++      {mode === "pet" && waifuBubble === true && <WaifuBubbleBridge />}
+     </>
+   );
+ }
+diff --git a/src/renderer/src/components/electron/waifu-bubble-bridge.tsx b/src/renderer/src/components/electron/waifu-bubble-bridge.tsx
+new file mode 100644
+index 0000000..a677ff8
+--- /dev/null
++++ b/src/renderer/src/components/electron/waifu-bubble-bridge.tsx
+@@ -0,0 +1,74 @@
++// Waifu (NixOS) : pont entre la fenêtre « bulle » séparée et l'avatar.
++// La bulle est une petite fenêtre à part (toujours cliquable) ; ce composant,
++// invisible, reçoit ses messages par IPC et lui renvoie l'état de la conversation.
++import { useEffect, useRef } from 'react';
++import { useWebSocket } from '@/context/websocket-context';
++import { useAiState } from '@/context/ai-state-context';
++import { useInterrupt } from '@/components/canvas/live2d';
++import { useChatHistory } from '@/context/chat-history-context';
++import { useVAD } from '@/context/vad-context';
++import { useMediaCapture } from '@/hooks/utils/use-media-capture';
++import { useMicToggle } from '@/hooks/utils/use-mic-toggle';
++
++export function WaifuBubbleBridge(): null {
++  const wsContext = useWebSocket();
++  const { aiState, setAiState } = useAiState();
++  const { interrupt } = useInterrupt();
++  const { messages, appendHumanMessage } = useChatHistory();
++  const { startMic, stopMic, autoStopMic, autoStartMicOn } = useVAD();
++  const { captureAllMedia } = useMediaCapture();
++  const { handleMicToggle, micOn } = useMicToggle();
++
++  // Les écouteurs IPC sont posés une seule fois : ils lisent l'état à jour ici.
++  const latest = useRef({
++    wsContext, aiState, setAiState, interrupt, appendHumanMessage,
++    startMic, stopMic, autoStopMic, autoStartMicOn, captureAllMedia, handleMicToggle,
++  });
++  latest.current = {
++    wsContext, aiState, setAiState, interrupt, appendHumanMessage,
++    startMic, stopMic, autoStopMic, autoStartMicOn, captureAllMedia, handleMicToggle,
++  };
++
++  useEffect(() => {
++    const ipc = (window as any).electron?.ipcRenderer;
++    if (!ipc) return () => {};
++
++    const onText = async (_e: unknown, raw: unknown) => {
++      const s = latest.current;
++      const text = String(raw ?? '').trim();
++      if (!text || !s.wsContext) return;
++      if (s.aiState === 'thinking-speaking') s.interrupt();
++      const images = await s.captureAllMedia();
++      s.appendHumanMessage(text);
++      s.wsContext.sendMessage({ type: 'text-input', text, images });
++      s.setAiState('thinking-speaking');
++      if (s.autoStopMic) s.stopMic();
++    };
++    const onMic = () => latest.current.handleMicToggle();
++    const onInterrupt = () => {
++      const s = latest.current;
++      s.interrupt();
++      if (s.autoStartMicOn) s.startMic();
++    };
++
++    ipc.on('waifu-bubble-text', onText);
++    ipc.on('waifu-bubble-mic', onMic);
++    ipc.on('waifu-bubble-interrupt', onInterrupt);
++    return () => {
++      ipc.removeListener('waifu-bubble-text', onText);
++      ipc.removeListener('waifu-bubble-mic', onMic);
++      ipc.removeListener('waifu-bubble-interrupt', onInterrupt);
++    };
++  }, []);
++
++  const lastAI = messages.filter((m) => m.role === 'ai').slice(-1)[0]?.content ?? '';
++  const lastHuman = messages.filter((m) => m.role === 'human').slice(-1)[0]?.content ?? '';
++
++  useEffect(() => {
++    (window as any).electron?.ipcRenderer?.send('waifu-bubble-update', {
++      lastAI, lastHuman, aiState, micOn,
++    });
++  }, [lastAI, lastHuman, aiState, micOn]);
++
++  return null;
++}

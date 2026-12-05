@@ -171,15 +171,20 @@ import numpy as np" \
       edit|through) mode="$1" ;;
       *) if [ "$(cat "$state" 2>/dev/null)" = edit ]; then mode=through; else mode=edit; fi ;;
     esac
-    if [ "$mode" = edit ]; then val=0; msg="Aiko : mode édition (clique, glisse, écris ; Super+Shift+Z pour finir)"
+    if [ "$mode" = edit ]; then val=0; msg="Aiko : mode édition (glisse l avatar ; Super+Shift+Z pour finir)"
     else val=1; msg="Aiko : clics traversants"; fi
-    sel='class:^(waifu-desktop|open-llm-vtuber.*|Open-LLM-Vtuber)$'
+    # l'avatar seulement (la bulle a la même classe mais un autre titre)
+    sel='title:^(Open-LLM-Vtuber)$'
     out=$(hyprctl dispatch "hl.dsp.window.set_prop({ prop = \"no_focus\", value = \"$val\", window = \"$sel\" })" 2>&1)
     echo "$mode" > "$state"
     echo "$out"
     hyprctl notify 1 3000 "rgb(ff88cc)" "$msg" >/dev/null 2>&1 || true
   '';
+  # Affiche / masque la bulle de chat (fenêtre séparée) du client lancé par le service.
+  waifu-desktop-bubble = pkgs.writeShellScriptBin "waifu-desktop-bubble" ''
+    exec systemctl --user kill --signal=SIGWINCH --kill-whom=main waifu-desktop.service
+  '';
 in
 {
-  inherit waifu-desktop waifu-desktop-toggle waifu-desktop-clicks olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
+  inherit waifu-desktop-bubble waifu-desktop waifu-desktop-toggle waifu-desktop-clicks olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
 }

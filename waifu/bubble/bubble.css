@@ -1,0 +1,29 @@
+/* Apparence de la bulle. Le fond de la fenêtre est transparent. */
+:root {
+  --bg: rgba(28, 24, 36, 0.88);
+  --fg: #f4eef8;
+  --accent: #ff88cc;
+  --muted: #a99bb8;
+  --radius: 16px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
+  font: 14px/1.4 system-ui, sans-serif; color: var(--fg); }
+.bubble { height: 100%; display: flex; flex-direction: column; background: var(--bg);
+  border: 1px solid rgba(255, 136, 204, 0.35); border-radius: var(--radius); overflow: hidden; }
+/* Barre de déplacement : toute la zone .drag déplace la fenêtre. */
+.drag { -webkit-app-region: drag; display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; cursor: grab; user-select: none; }
+.drag button { -webkit-app-region: no-drag; }
+.name { font-weight: 600; color: var(--accent); }
+.state { flex: 1; font-size: 12px; color: var(--muted); }
+.reply { flex: 1; overflow-y: auto; padding: 4px 12px 8px; white-space: pre-wrap; }
+.input { display: flex; gap: 6px; padding: 8px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.input input { flex: 1; min-width: 0; border: 0; border-radius: 10px; padding: 7px 10px;
+  background: rgba(255, 255, 255, 0.08); color: var(--fg); outline: none; }
+.input input:focus { box-shadow: 0 0 0 1px var(--accent); }
+.icon { border: 0; background: transparent; color: var(--fg); cursor: pointer;
+  border-radius: 8px; padding: 2px 6px; font-size: 15px; }
+.icon:hover { background: rgba(255, 255, 255, 0.1); }
+.icon.on { color: var(--accent); }
+.send { color: var(--accent); }
