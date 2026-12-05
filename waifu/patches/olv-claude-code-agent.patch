@@ -1,0 +1,98 @@
+diff --git a/src/open_llm_vtuber/agent/agent_factory.py b/src/open_llm_vtuber/agent/agent_factory.py
+index 4892a23..ae5071f 100644
+--- a/src/open_llm_vtuber/agent/agent_factory.py
++++ b/src/open_llm_vtuber/agent/agent_factory.py
+@@ -128,5 +128,30 @@ class AgentFactory:
+                 port=settings.get("port"),
+             )
+ 
++        elif conversation_agent_choice == "claude_code_agent":
++            import os
++            from .agents.claude_code_agent import ClaudeCodeAgent
++            from .agents.claude_session import ClaudeSessionConfig
++
++            settings = dict(agent_settings.get("claude_code_agent") or {})
++            faster_first_response = settings.pop("faster_first_response", True)
++            segment_method = settings.pop("segment_method", "pysbd")
++            extra_prompt = ""
++            prompt_file = settings.pop("append_system_prompt_file", None)
++            if prompt_file:
++                with open(os.path.expanduser(prompt_file), encoding="utf-8") as f:
++                    extra_prompt = f.read()
++            session_config = ClaudeSessionConfig(
++                append_system_prompt=extra_prompt, **settings
++            )
++            return ClaudeCodeAgent(
++                live2d_model=live2d_model,
++                system_prompt=system_prompt,
++                session_config=session_config,
++                tts_preprocessor_config=tts_preprocessor_config,
++                faster_first_response=faster_first_response,
++                segment_method=segment_method,
++            )
++
+         else:
+             raise ValueError(f"Unsupported agent type: {conversation_agent_choice}")
+diff --git a/src/open_llm_vtuber/config_manager/agent.py b/src/open_llm_vtuber/config_manager/agent.py
+index b257d60..a3220e1 100644
+--- a/src/open_llm_vtuber/config_manager/agent.py
++++ b/src/open_llm_vtuber/config_manager/agent.py
+@@ -172,6 +172,35 @@ class LettaConfig(I18nMixin, BaseModel):
+     }
+ 
+ 
++class ClaudeCodeAgentConfig(I18nMixin, BaseModel):
++    """Configuration for the Claude Code agent (official `claude` CLI in stream-json mode)."""
++
++    claude_bin: str = Field("claude", alias="claude_bin")
++    cwd: str = Field("~", alias="cwd")
++    model: str = Field("sonnet", alias="model")
++    fallback_model: Optional[str] = Field("haiku", alias="fallback_model")
++    permission_mode: str = Field("default", alias="permission_mode")
++    allowed_tools: List[str] = Field(
++        default_factory=lambda: ["Read", "Grep", "Glob", "WebSearch", "WebFetch"],
++        alias="allowed_tools",
++    )
++    disallowed_tools: List[str] = Field(default_factory=list, alias="disallowed_tools")
++    add_dirs: List[str] = Field(default_factory=list, alias="add_dirs")
++    mcp_config: Optional[str] = Field(None, alias="mcp_config")
++    append_system_prompt_file: Optional[str] = Field(None, alias="append_system_prompt_file")
++    resume: bool = Field(True, alias="resume")
++    session_name: str = Field("waifu", alias="session_name")
++    tool_announcement: Optional[str] = Field("Attends, je regarde ça.", alias="tool_announcement")
++    extra_args: List[str] = Field(default_factory=list, alias="extra_args")
++    faster_first_response: Optional[bool] = Field(True, alias="faster_first_response")
++    segment_method: Literal["regex", "pysbd"] = Field("pysbd", alias="segment_method")
++
++    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
++        "model": Description(en="Claude model alias (haiku, sonnet, opus)", zh="Claude 模型"),
++        "cwd": Description(en="Working directory of the Claude Code session", zh="工作目录"),
++    }
++
++
+ class AgentSettings(I18nMixin, BaseModel):
+     """Settings for different types of agents."""
+ 
+@@ -181,6 +210,9 @@ class AgentSettings(I18nMixin, BaseModel):
+     mem0_agent: Optional[Mem0Config] = Field(None, alias="mem0_agent")
+     hume_ai_agent: Optional[HumeAIConfig] = Field(None, alias="hume_ai_agent")
+     letta_agent: Optional[LettaConfig] = Field(None, alias="letta_agent")
++    claude_code_agent: Optional[ClaudeCodeAgentConfig] = Field(
++        None, alias="claude_code_agent"
++    )
+ 
+     DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
+         "basic_memory_agent": Description(
+@@ -200,7 +232,11 @@ class AgentConfig(I18nMixin, BaseModel):
+     """This class contains all of the configurations related to agent."""
+ 
+     conversation_agent_choice: Literal[
+-        "basic_memory_agent", "mem0_agent", "hume_ai_agent", "letta_agent"
++        "basic_memory_agent",
++        "mem0_agent",
++        "hume_ai_agent",
++        "letta_agent",
++        "claude_code_agent",
+     ] = Field(..., alias="conversation_agent_choice")
+     agent_settings: AgentSettings = Field(..., alias="agent_settings")
+     llm_configs: StatelessLLMConfigs = Field(..., alias="llm_configs")
