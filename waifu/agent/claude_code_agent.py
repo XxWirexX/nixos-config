@@ -82,12 +82,12 @@ class ClaudeCodeAgent(AgentInterface):
         if not self._bubble:
             return
         hub.controller = self  # le dernier client connecté pilote la bulle
+        hub.path_hint = cfg.code_socket or None
         self.session.listeners.append(self._to_bubble)
         self.session.on_permission = self._ask_permission
-        try:
-            asyncio.get_running_loop().create_task(hub.ensure_started(cfg.code_socket or None))
-        except RuntimeError:
-            pass  # démarré au premier message
+        # Pas de démarrage ici : Open-LLM-VTuber crée l'agent dans une boucle
+        # asyncio temporaire. La socket s'ouvre au démarrage d'uvicorn (patch
+        # server.py) et, au pire, au premier message.
 
     def _to_bubble(self, msg: dict) -> None:
         for ev in translate(msg):
