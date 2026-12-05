@@ -254,6 +254,11 @@ in
         ] ++ optional (!cfg.desktop.bubble.enable) "WAIFU_BUBBLE=0"
         ++ optional (cfg.desktop.petSize != null) "WAIFU_PET_SIZE=${cfg.desktop.petSize}";
         TimeoutStartSec = 200;
+        # Arrêt : SIGTERM au seul processus principal, qui ferme lui-même ses
+        # processus GPU/rendu. Avec le défaut (tout le groupe d'un coup), le
+        # processus GPU mourait avant le principal : « GPU process isn't
+        # usable » puis plantage (SIGTRAP) à chaque arrêt ou redémarrage.
+        KillMode = "mixed";
         Restart = "on-failure";
         RestartSec = 5;
       };

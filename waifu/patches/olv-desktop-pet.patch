@@ -1,5 +1,5 @@
 diff --git a/src/main/index.ts b/src/main/index.ts
-index 148da79..30bd295 100644
+index 148da79..b3ec7b3 100644
 --- a/src/main/index.ts
 +++ b/src/main/index.ts
 @@ -3,6 +3,8 @@ import { app, ipcMain, globalShortcut, desktopCapturer } from "electron";
@@ -11,7 +11,28 @@ index 148da79..30bd295 100644
  
  let windowManager: WindowManager;
  let menuManager: MenuManager;
-@@ -111,6 +113,29 @@ app.whenReady().then(() => {
+@@ -73,6 +75,20 @@ function setupIPC(): void {
+   });
+ }
+ 
++// Waifu (NixOS) : une seule instance. Une 2e (lanceur du menu pendant que le
++// service tourne) partageait le même profil et finissait en plantage ; elle
++// montre maintenant la fenêtre existante puis quitte aussitôt.
++if (!app.requestSingleInstanceLock()) {
++  app.exit(0);
++}
++app.on('second-instance', () => {
++  const win = windowManager?.getWindow();
++  if (win) {
++    win.show();
++    win.focus();
++  }
++});
++
+ app.whenReady().then(() => {
+   electronApp.setAppUserModelId("com.electron");
+ 
+@@ -111,6 +127,29 @@ app.whenReady().then(() => {
  
    setupIPC();
  
@@ -449,6 +470,28 @@ index 0000000..a677ff8
 +
 +  return null;
 +}
+diff --git a/src/renderer/src/context/vad-context.tsx b/src/renderer/src/context/vad-context.tsx
+index 1d2862b..e25e4f5 100644
+--- a/src/renderer/src/context/vad-context.tsx
++++ b/src/renderer/src/context/vad-context.tsx
+@@ -1,6 +1,6 @@
+ /* eslint-disable no-use-before-define */
+ import {
+-  createContext, useContext, useRef, useCallback, useEffect, useReducer, useMemo,
++  createContext, useContext, useRef, useCallback, useEffect, useReducer, useMemo, useState,
+ } from 'react';
+ import { useTranslation } from 'react-i18next';
+ import { MicVAD } from '@ricky0123/vad-web';
+@@ -111,7 +111,8 @@ export function VADProvider({ children }: { children: React.ReactNode }) {
+   const previousAiStateRef = useRef<string>('idle');
+ 
+   // Persistent state management
+-  const [micOn, setMicOn] = useLocalStorage('micOn', DEFAULT_VAD_STATE.micOn);
++  // Waifu (NixOS) : état non mémorisé, le micro démarre toujours coupé.
++  const [micOn, setMicOn] = useState<boolean>(DEFAULT_VAD_STATE.micOn);
+   const autoStopMicRef = useRef(true);
+   const [autoStopMic, setAutoStopMicState] = useLocalStorage(
+     'autoStopMic',
 diff --git a/src/renderer/src/hooks/canvas/use-live2d-model.ts b/src/renderer/src/hooks/canvas/use-live2d-model.ts
 index 8d82060..26eb7d7 100644
 --- a/src/renderer/src/hooks/canvas/use-live2d-model.ts
@@ -544,3 +587,20 @@ index 602097d..3b35753 100644
          resolve();
        }
      } catch (error) {
+diff --git a/src/renderer/src/services/websocket-handler.tsx b/src/renderer/src/services/websocket-handler.tsx
+index 5283617..3e340a6 100644
+--- a/src/renderer/src/services/websocket-handler.tsx
++++ b/src/renderer/src/services/websocket-handler.tsx
+@@ -59,8 +59,10 @@ function WebSocketHandler({ children }: { children: React.ReactNode }) {
+   const handleControlMessage = useCallback((controlText: string) => {
+     switch (controlText) {
+       case 'start-mic':
+-        console.log('Starting microphone...');
+-        startMic();
++        // Waifu (NixOS) : le serveur envoie « start-mic » à chaque connexion.
++        // On l'ignore pour que le micro reste coupé au lancement ; on l'allume
++        // depuis la bulle ou le bouton micro.
++        console.log('start-mic ignoré (micro coupé au lancement)');
+         break;
+       case 'stop-mic':
+         console.log('Stopping microphone...');
