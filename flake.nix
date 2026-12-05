@@ -38,10 +38,15 @@
 
     # Waifu (Aiko) : source d'Open-LLM-VTuber, épinglée sur le commit testé avec
     # le patch claude_code_agent de waifu/. Pas un flake : juste le code.
-    # En git+https avec submodules=1 : l'interface web (frontend/) est un sous-module,
-    # absent de l'archive github:.
     waifu-olv = {
-      url = "git+https://github.com/Open-LLM-VTuber/Open-LLM-VTuber?rev=992309c0aa19845960228f880013d4685fde93b5&shallow=1&submodules=1";
+      url = "git+https://github.com/Open-LLM-VTuber/Open-LLM-VTuber?rev=992309c0aa19845960228f880013d4685fde93b5&shallow=1";
+      flake = false;
+    };
+    # Son interface web (sous-module frontend/, version compilée), au commit que
+    # référence ce même commit. Input séparé : le commit n'est plus sur la branche
+    # build, et `submodules=1` le cherche là.
+    waifu-olv-web = {
+      url = "git+https://github.com/Open-LLM-VTuber/Open-LLM-VTuber-Web?rev=06a659b114fff788cf0daaa86e484576db4975bf&shallow=1";
       flake = false;
     };
 
