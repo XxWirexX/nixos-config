@@ -53,13 +53,22 @@ in
         description = ''
           Client bureau (Electron) : l'avatar dans sa propre fenêtre, ou en mode
           « pet » transparent par-dessus le bureau (menu de l'icône de la barre).
-          Commande : waifu-desktop.
+          Commande : waifu-desktop (waifu-desktop-toggle pour changer de mode).
         '';
       };
       autoStart = mkOption {
         type = types.bool;
         default = true;
         description = "Ouvrir le client bureau avec la session graphique (après le serveur).";
+      };
+      startMode = mkOption {
+        type = types.enum [ "pet" "window" ];
+        default = "pet";
+        description = ''
+          Mode au démarrage : « pet » = avatar transparent par-dessus le bureau,
+          « window » = fenêtre classique. Bascule : waifu-desktop-toggle
+          (Super+Shift+A avec les règles Hyprland) ou clic droit sur l'avatar.
+        '';
       };
     };
 
@@ -80,7 +89,7 @@ in
       [ pkgsWaifu.waifu-setup pkgsWaifu.waifu-server pkgsWaifu.waifu-fhs ]
       ++ optional cfg.hooks.enable pkgsWaifu.waifu-notify
       ++ optional cfg.hooks.enable pkgsWaifu.waifu-install-hooks
-      ++ optional cfg.desktop.enable pkgsWaifu.waifu-desktop;
+      ++ lib.optionals cfg.desktop.enable [ pkgsWaifu.waifu-desktop pkgsWaifu.waifu-desktop-toggle ];
 
     systemd.user.services.waifu = {
       Unit = {
@@ -118,6 +127,7 @@ in
           exit 1
         '');
         ExecStart = "${pkgsWaifu.waifu-desktop}/bin/waifu-desktop";
+        Environment = [ "WAIFU_START_MODE=${cfg.desktop.startMode}" ];
         TimeoutStartSec = 200;
         Restart = "on-failure";
         RestartSec = 5;
@@ -125,8 +135,8 @@ in
       Install.WantedBy = [ "waifu.service" ];
     };
 
-    # Règles Hyprland (syntaxe Lua, Hyprland >= 0.55). Le client démarre en fenêtre ;
-    # en mode « pet » il prend tout l'écran en transparent.
+    # Règles Hyprland (syntaxe Lua, Hyprland >= 0.55). En mode « pet » le client
+    # prend tout l'écran en transparent ; en mode fenêtre il fait 900x670.
     # Vérifie la classe avec `hyprctl clients` si les règles ne s'appliquent pas.
     xdg.configFile."waifu/hyprland.lua" = mkIf cfg.hyprland.enable {
       text = ''
@@ -141,8 +151,8 @@ in
           no_blur = true,
           no_anim = true,
         })
-        -- Super+Shift+A : relancer l'avatar
-        hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("systemctl --user restart waifu-desktop"))
+        -- Super+Shift+A : basculer l'avatar entre mode pet (bureau) et fenêtre
+        hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("${pkgsWaifu.waifu-desktop-toggle}/bin/waifu-desktop-toggle"))
       '';
     };
   };
