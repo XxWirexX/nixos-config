@@ -53,7 +53,10 @@
       };
       idleMotions = [ "Motions/IDLE.motion3.json" ];
       lipSync = [ "ParamMouthOpenY" ];
-      kScale = 0.5;
+      kScale = 0.3;                         # 0.5 = elle remplit toute la hauteur
+      # Le filigrane affiche les conditions du créateur (usage gratuit, non
+      # commercial). Son modèle fournit un réglage pour le masquer :
+      # expressionParams = [ { Id = "ParamWatermarkOFF"; Value = 1.0; } ];
     };
   };
 }
