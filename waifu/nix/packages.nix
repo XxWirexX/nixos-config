@@ -15,6 +15,12 @@ let
     cp ${src}/agent/claude_session.py ${src}/agent/claude_code_agent.py \
        src/open_llm_vtuber/agent/agents/
     cp ${src}/config/conf.yaml conf.waifu.yaml
+    # Repli CPU de Whisper : WAIFU_ASR_DEVICE (posé par waifu-server) écrase le
+    # device de conf.yaml quand les bibliothèques CUDA ne se chargent pas.
+    substituteInPlace src/open_llm_vtuber/asr/faster_whisper_asr.py \
+      --replace-fail "import numpy as np" "import os
+import numpy as np" \
+      --replace-fail "device=device," 'device=os.environ.get("WAIFU_ASR_DEVICE") or device,'
   '';
 
   # Environnement FHS : les roues pip (torch, ctranslate2, onnxruntime) attendent
@@ -69,8 +75,18 @@ let
   serverInner = pkgs.writeText "waifu-server-inner.sh" ''
     set -euo pipefail
     cd "$HOME/.local/share/waifu/olv" || { echo "Lance waifu-setup d'abord" >&2; exit 1; }
-    cuda_libs="$(.venv/bin/python -c 'import os, nvidia.cublas.lib, nvidia.cudnn.lib; print(os.path.dirname(nvidia.cublas.lib.__file__) + ":" + os.path.dirname(nvidia.cudnn.lib.__file__))' 2>/dev/null || true)"
-    export LD_LIBRARY_PATH="''${cuda_libs:+$cuda_libs:}$LD_LIBRARY_PATH"
+    # cuBLAS/cuDNN : roues pip nvidia-*-cu12 (nvidia/<lib>/lib dans le venv).
+    # libcuda : pilote NixOS. Explicite ici, le profil FHS n'est pas lu en non interactif.
+    nv_libs=""
+    for d in .venv/lib/python3.12/site-packages/nvidia/*/lib; do
+      if [ -d "$d" ]; then nv_libs="$nv_libs$PWD/$d:"; fi
+    done
+    export LD_LIBRARY_PATH="$nv_libs/run/opengl-driver/lib''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    if ! .venv/bin/python -c 'import ctypes
+    for l in ("libcuda.so.1", "libcublas.so.12", "libcudnn_ops.so.9"): ctypes.CDLL(l)' 2>/dev/null; then
+      echo "waifu : CUDA indisponible (libcuda/cuBLAS/cuDNN), Whisper passe sur CPU" >&2
+      export WAIFU_ASR_DEVICE=cpu
+    fi
     # .venv/bin/python et pas `uv run` : uv run retirerait les extras.
     exec .venv/bin/python run_server.py
   '';
