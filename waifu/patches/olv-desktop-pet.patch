@@ -25,3 +25,47 @@ index 148da79..78204da 100644
    app.on("activate", () => {
      const window = windowManager.getWindow();
      if (window) {
+diff --git a/src/main/window-manager.ts b/src/main/window-manager.ts
+index dccbb7f..900efa4 100644
+--- a/src/main/window-manager.ts
++++ b/src/main/window-manager.ts
+@@ -54,9 +54,13 @@ export class WindowManager {
+   }
+ 
+   createWindow(options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
++    // Waifu : en démarrage pet, ouvrir directement à la taille du cadre pour que
++    // le compositeur place la fenêtre selon cette taille.
++    const startPet = process.env.WAIFU_START_MODE === 'pet'
++      ? /^(\d+)x(\d+)$/.exec(process.env.WAIFU_PET_SIZE || '') : null;
+     this.window = new BrowserWindow({
+-      width: 900,
+-      height: 670,
++      width: startPet ? Number(startPet[1]) : 900,
++      height: startPet ? Number(startPet[2]) : 670,
+       show: false,
+       transparent: true,
+       backgroundColor: '#ffffff',
+@@ -188,6 +192,9 @@ export class WindowManager {
+     if (!this.window) return;
+ 
+     this.windowedBounds = this.window.getBounds();
++    // Waifu : au démarrage direct en pet, la fenêtre a déjà la taille du cadre ;
++    // ne pas la reprendre comme taille du mode fenêtre (900x670 par défaut).
++    if (this.windowedBounds.width < 600) this.windowedBounds = null;
+ 
+     if (this.window.isFullScreen()) {
+       this.window.setFullScreen(false);
+@@ -204,7 +211,12 @@ export class WindowManager {
+   private continueSetWindowModePet(): void {
+     if (!this.window) return;
+ 
+-    const { width, height } = screen.getPrimaryDisplay().workAreaSize;
++    // Waifu (NixOS) : sous Wayland la fenêtre pet plein écran capte souris et
++    // focus ; WAIFU_PET_SIZE=LxH (ex. 420x640) la réduit à un cadre.
++    const petSize = /^(\d+)x(\d+)$/.exec(process.env.WAIFU_PET_SIZE || '');
++    const { width, height } = petSize
++      ? { width: Number(petSize[1]), height: Number(petSize[2]) }
++      : screen.getPrimaryDisplay().workAreaSize;
+ 
+     this.window.setSize(width, height);
+ 
