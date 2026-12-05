@@ -8,18 +8,11 @@ let
     inherit pkgs;
     olv-src = inputs.waifu-olv;
     olv-web = inputs.waifu-olv-web;
+    olv-desktop = inputs.waifu-olv-desktop;
     src = ../.;
   };
   inherit (lib) mkEnableOption mkOption mkIf types optional;
 
-  # Client « desktop pet » d'Open-LLM-VTuber (Electron), depuis son AppImage.
-  petPackage =
-    if cfg.pet.appImage == null then null
-    else pkgs.appimageTools.wrapType2 {
-      pname = "olv-pet";
-      version = cfg.pet.version;
-      src = cfg.pet.appImage;
-    };
 in
 {
   options.services.waifu = {
@@ -53,37 +46,32 @@ in
       '';
     };
 
-    pet = {
-      appImage = mkOption {
-        type = types.nullOr types.path;
-        default = null;
-        example = lib.literalExpression ''
-          pkgs.fetchurl {
-            url = "https://github.com/Open-LLM-VTuber/Open-LLM-VTuber-Web/releases/download/v1.2.1/<nom-du-fichier>.AppImage";
-            hash = lib.fakeHash;
-          }
-        '';
-        description = "AppImage Linux du client Electron (onglet Releases d'Open-LLM-VTuber-Web).";
-      };
-      version = mkOption { type = types.str; default = "1.2.1"; };
-    };
-
-    hyprland = {
+    desktop = {
       enable = mkOption {
         type = types.bool;
-        default = cfg.pet.appImage != null;
+        default = true;
         description = ''
-          Écrire les règles de fenêtre Hyprland de l'avatar dans
-          ~/.config/waifu/hyprland.conf. Ta config Hyprland vient d'Impasto
-          (~/.config/hypr est un lien vers le clone) : ajoute toi-même
-          `source = ~/.config/waifu/hyprland.conf` dans ta config pour les charger.
+          Client bureau (Electron) : l'avatar dans sa propre fenêtre, ou en mode
+          « pet » transparent par-dessus le bureau (menu de l'icône de la barre).
+          Commande : waifu-desktop.
         '';
       };
-      legacySyntax = mkOption {
+      autoStart = mkOption {
         type = types.bool;
-        default = false;
-        description = "Hyprland < 0.53 : utiliser windowrulev2 au lieu des blocs windowrule.";
+        default = true;
+        description = "Ouvrir le client bureau avec la session graphique (après le serveur).";
       };
+    };
+
+    hyprland.enable = mkOption {
+      type = types.bool;
+      default = cfg.desktop.enable;
+      description = ''
+        Écrire les règles de fenêtre Hyprland (Lua, >= 0.55) du client bureau dans
+        ~/.config/waifu/hyprland.lua. Ta config Hyprland vient d'Impasto
+        (~/.config/hypr est un lien vers le clone) : ajoute-y toi-même
+        `pcall(require, "${config.xdg.configHome}/waifu/hyprland")`.
+      '';
     };
   };
 
@@ -92,7 +80,7 @@ in
       [ pkgsWaifu.waifu-setup pkgsWaifu.waifu-server pkgsWaifu.waifu-fhs ]
       ++ optional cfg.hooks.enable pkgsWaifu.waifu-notify
       ++ optional cfg.hooks.enable pkgsWaifu.waifu-install-hooks
-      ++ optional (petPackage != null) petPackage;
+      ++ optional cfg.desktop.enable pkgsWaifu.waifu-desktop;
 
     systemd.user.services.waifu = {
       Unit = {
@@ -113,55 +101,49 @@ in
       Install.WantedBy = optional cfg.autoStart "graphical-session.target";
     };
 
-    systemd.user.services.waifu-pet = mkIf (petPackage != null) {
+    # Attend que le serveur réponde (le premier démarrage charge Whisper, ~1 min).
+    systemd.user.services.waifu-desktop = mkIf (cfg.desktop.enable && cfg.desktop.autoStart) {
       Unit = {
-        Description = "Aiko — avatar (client Electron)";
-        After = [ "waifu.service" ];
-        Requires = [ "waifu.service" ];
+        Description = "Aiko — avatar sur le bureau (client Electron)";
+        After = [ "waifu.service" "graphical-session.target" ];
+        BindsTo = [ "waifu.service" ];
         PartOf = [ "graphical-session.target" ];
       };
       Service = {
-        ExecStartPre = "${pkgs.coreutils}/bin/sleep 4";
-        ExecStart = "${petPackage}/bin/olv-pet --ozone-platform=wayland --enable-features=WaylandWindowDecorations";
+        ExecStartPre = toString (pkgs.writeShellScript "waifu-wait-server" ''
+          for _ in $(seq 180); do
+            ${pkgs.curl}/bin/curl -fs -o /dev/null http://127.0.0.1:12393/ && exit 0
+            sleep 1
+          done
+          exit 1
+        '');
+        ExecStart = "${pkgsWaifu.waifu-desktop}/bin/waifu-desktop";
+        TimeoutStartSec = 200;
         Restart = "on-failure";
+        RestartSec = 5;
       };
-      Install.WantedBy = optional cfg.autoStart "graphical-session.target";
+      Install.WantedBy = [ "waifu.service" ];
     };
 
-    xdg.configFile."waifu/hyprland.conf" = mkIf cfg.hyprland.enable {
-      text =
-        if cfg.hyprland.legacySyntax then ''
-          # Aiko — Hyprland < 0.53
-          windowrulev2 = float, class:^(open-llm-vtuber.*)$
-          windowrulev2 = pin, class:^(open-llm-vtuber.*)$
-          windowrulev2 = noblur, class:^(open-llm-vtuber.*)$
-          windowrulev2 = noshadow, class:^(open-llm-vtuber.*)$
-          windowrulev2 = noborder, class:^(open-llm-vtuber.*)$
-          windowrulev2 = noanim, class:^(open-llm-vtuber.*)$
-          windowrulev2 = noinitialfocus, class:^(open-llm-vtuber.*)$
-          windowrulev2 = move 0 0, class:^(open-llm-vtuber.*)$
-          windowrulev2 = size 100% 100%, class:^(open-llm-vtuber.*)$
-          bind = SUPER SHIFT, A, exec, systemctl --user restart waifu-pet
-        '' else ''
-          # Aiko — Hyprland >= 0.53. En mode « pet », le client Electron est une
-          # fenêtre transparente plein écran ; ces règles la gardent flottante,
-          # épinglée sur tous les espaces, sans bordure ni flou.
-          # Vérifie la classe avec `hyprctl clients` et ajuste match:class si besoin.
-          windowrule {
-            name = waifu-pet
-            match:class = ^(open-llm-vtuber.*)$
-            float = on
-            pin = on
-            no_blur = on
-            no_shadow = on
-            border_size = 0
-            no_anim = on
-            no_initial_focus = on
-            move = 0 0
-            size = monitor_w monitor_h
-          }
-          bind = SUPER SHIFT, A, exec, systemctl --user restart waifu-pet
-        '';
+    # Règles Hyprland (syntaxe Lua, Hyprland >= 0.55). Le client démarre en fenêtre ;
+    # en mode « pet » il prend tout l'écran en transparent.
+    # Vérifie la classe avec `hyprctl clients` si les règles ne s'appliquent pas.
+    xdg.configFile."waifu/hyprland.lua" = mkIf cfg.hyprland.enable {
+      text = ''
+        -- Aiko (waifu) : règles générées par nixos-config/waifu, ne pas modifier ici.
+        hl.window_rule({
+          name = "waifu-desktop",
+          match = { class = "^(waifu-desktop|open-llm-vtuber.*)$" },
+          float = true,
+          pin = true,
+          border_size = 0,
+          no_shadow = true,
+          no_blur = true,
+          no_anim = true,
+        })
+        -- Super+Shift+A : relancer l'avatar
+        hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd("systemctl --user restart waifu-desktop"))
+      '';
     };
   };
 }

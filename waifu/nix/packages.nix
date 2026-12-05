@@ -1,4 +1,4 @@
-{ pkgs, olv-src, olv-web, src }:
+{ pkgs, olv-src, olv-web, olv-desktop, src }:
 let
   inherit (pkgs) lib;
 
@@ -112,7 +112,47 @@ import numpy as np" \
     runtimeInputs = [ pkgs.jq pkgs.coreutils ];
     text = builtins.readFile "${src}/hooks/install-hooks.sh";
   };
+  # Client bureau d'Open-LLM-VTuber (Electron) : avatar transparent sur le bureau
+  # (mode « pet », clic droit / icône de la barre pour changer de mode).
+  # Lancé avec l'Electron de nixpkgs, en Wayland natif.
+  waifu-desktop = pkgs.buildNpmPackage {
+    pname = "waifu-desktop";
+    version = "1.2.1";
+    src = olv-desktop;
+    npmDepsHash = "sha256-mhSbqHInLPK/z7eX27NP56E8VxwH82Y0SZvb4SfleBU=";
+    makeCacheWritable = true;
+    # postinstall = electron-builder install-app-deps : inutile ici (pas de module natif).
+    npmFlags = [ "--ignore-scripts" ];
+    env.ELECTRON_SKIP_BINARY_DOWNLOAD = "1";
+    # app_id Wayland = desktopName : sert aux règles Hyprland et à l'icône.
+    postPatch = ''
+      ${pkgs.jq}/bin/jq '.desktopName = "waifu-desktop.desktop"' package.json > package.json.new
+      mv package.json.new package.json
+    '';
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    installPhase = ''
+      runHook preInstall
+      npm prune --omit=dev --ignore-scripts
+      app=$out/share/waifu-desktop
+      mkdir -p $app $out/bin $out/share/applications $out/share/icons/hicolor/512x512/apps
+      cp -r out node_modules package.json resources $app/
+      cp resources/icon.png $out/share/icons/hicolor/512x512/apps/waifu-desktop.png
+      makeWrapper ${pkgs.electron}/bin/electron $out/bin/waifu-desktop \
+        --add-flags $app \
+        --add-flags "--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations --enable-wayland-ime"
+      cat > $out/share/applications/waifu-desktop.desktop <<EOD
+    [Desktop Entry]
+    Type=Application
+    Name=Aiko
+    Comment=Assistante waifu (Claude Code) sur le bureau
+    Exec=$out/bin/waifu-desktop
+    Icon=waifu-desktop
+    Categories=Utility;
+    EOD
+      runHook postInstall
+    '';
+  };
 in
 {
-  inherit olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
+  inherit waifu-desktop olv-tree waifu-fhs waifu-setup waifu-server waifu-notify waifu-install-hooks;
 }
