@@ -35,6 +35,10 @@ laisse passer les clics. Le client Electron charge ce dossier depuis
 - **Voix** : Aiko ne lit que la conversation ; les blocs de code restent dans la
   bulle (« Je t'ai mis le code dans la bulle. »).
 
+Après un `rebuild` : `systemctl --user restart waifu waifu-desktop` (le service
+serveur s'appelle `waifu` ; il recopie le nouveau code à chaque démarrage).
+Diagnostic : `journalctl --user -u waifu -b | grep -E '\[bulle\]|permissions'`.
+
 Le serveur publie tout ça sur une socket Unix (`$XDG_RUNTIME_DIR/waifu/code.sock`,
 droits 0600) que seul le processus principal d'Electron lit : une page web ne
 peut pas valider une commande à ta place.

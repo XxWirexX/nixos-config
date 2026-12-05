@@ -191,6 +191,10 @@ class ClaudeSession:
             return
         cmd = self._command()
         logger.info(f"[claude] démarrage : {' '.join(cmd)}")
+        logger.info(
+            f"[claude] permissions : niveau {self.cfg.permission_mode}, "
+            + ("demandes envoyées à la bulle" if self.cfg.permission_prompt else "refus automatique")
+        )
         self.proc = await asyncio.create_subprocess_exec(
             *cmd,
             cwd=os.path.expanduser(self.cfg.cwd),

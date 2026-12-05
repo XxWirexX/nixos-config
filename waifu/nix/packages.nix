@@ -43,16 +43,22 @@ import numpy as np" \
     runScript = "bash";
   };
 
-  setupInner = pkgs.writeText "waifu-setup-inner.sh" ''
-    set -euo pipefail
-    STATE="$HOME/.local/share/waifu/olv"
-    mkdir -p "$STATE" "$HOME/.config/waifu"
-    # Code à jour, sans écraser la config, les modèles, l'historique ni le venv.
-    # -rlpt et pas -a : dans l'env FHS, garder le groupe du store (chgrp) échoue.
+  # Code à jour, sans écraser la config, les modèles, l'historique ni le venv.
+  # -rlpt et pas -a : dans l'env FHS, garder le groupe du store (chgrp) échoue.
+  # Fait par waifu-setup ET à chaque démarrage du serveur : après un rebuild,
+  # un simple redémarrage du service suffit à prendre le nouveau code.
+  syncCode = ''
     rsync -rlpt --chmod=u+w --delete \
       --exclude conf.yaml --exclude models/ --exclude cache/ \
       --exclude chat_history/ --exclude .venv/ --exclude logs/ \
       ${olv-tree}/ "$STATE/"
+  '';
+
+  setupInner = pkgs.writeText "waifu-setup-inner.sh" ''
+    set -euo pipefail
+    STATE="$HOME/.local/share/waifu/olv"
+    mkdir -p "$STATE" "$HOME/.config/waifu"
+    ${syncCode}
     [ -f "$STATE/conf.yaml" ] || cp "$STATE/conf.waifu.yaml" "$STATE/conf.yaml"
     [ -f "$HOME/.config/waifu/voice-rules.md" ] || \
       install -m644 ${src}/persona/voice-rules.md "$HOME/.config/waifu/voice-rules.md"
@@ -78,7 +84,11 @@ import numpy as np" \
 
   serverInner = pkgs.writeText "waifu-server-inner.sh" ''
     set -euo pipefail
-    cd "$HOME/.local/share/waifu/olv" || { echo "Lance waifu-setup d'abord" >&2; exit 1; }
+    STATE="$HOME/.local/share/waifu/olv"
+    [ -d "$STATE/.venv" ] || { echo "Lance waifu-setup d'abord" >&2; exit 1; }
+    ${syncCode}
+    echo "waifu : code ${olv-tree}" >&2
+    cd "$STATE"
     # cuBLAS/cuDNN : roues pip nvidia-*-cu12 (nvidia/<lib>/lib dans le venv).
     # libcuda : pilote NixOS. Explicite ici, le profil FHS n'est pas lu en non interactif.
     nv_libs=""
