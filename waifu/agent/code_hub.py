@@ -184,6 +184,7 @@ class CodeHub:
         self._server: Optional[asyncio.AbstractServer] = None
         self._start_lock: Optional[asyncio.Lock] = None
         self._ids = 0
+        self.connect_grace = 15.0  # secondes d'attente d'une bulle avant de refuser
 
     # ------------------------------------------------------------ serveur
     async def ensure_started(self, path: Optional[str] = None) -> None:
@@ -237,7 +238,17 @@ class CodeHub:
     # ------------------------------------------------------------ permissions
     async def request_permission(self, req: dict, timeout: float = 600) -> dict:
         """Montre la demande dans la bulle et attend Accepter / Refuser."""
+        # La bulle peut être en train de (re)connecter : on lui laisse un moment.
+        for _ in range(int(self.connect_grace * 10)):
+            if self.clients:
+                break
+            await asyncio.sleep(0.1)
+        logger.info(
+            f"[bulle] demande de permission {req.get('tool_name')} "
+            f"({len(self.clients)} bulle(s) connectée(s))"
+        )
         if not self.clients:
+            logger.warning("[bulle] aucune bulle connectée au canal code : refus")
             return {"behavior": "deny",
                     "message": "La bulle n'est pas ouverte : Wire ne peut pas valider. "
                                "Demande-lui de l'ouvrir (Super+Shift+X)."}
@@ -275,6 +286,7 @@ class CodeHub:
     # ------------------------------------------------------------ clients
     async def _client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self.clients.add(writer)
+        logger.info(f"[bulle] bulle connectée au canal code ({len(self.clients)})")
         if self.controller:
             self._send(writer, {"t": "status", **self.controller.status()})
         for ev in list(self.history):
@@ -293,6 +305,7 @@ class CodeHub:
         finally:
             self.clients.discard(writer)
             writer.close()
+            logger.info("[bulle] bulle déconnectée du canal code")
 
     async def _command(self, cmd: dict) -> None:
         c = cmd.get("cmd")
