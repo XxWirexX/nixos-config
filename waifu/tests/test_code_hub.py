@@ -19,6 +19,7 @@ async def test_session_and_hub():
     tmp = tempfile.mkdtemp()
     os.environ["XDG_RUNTIME_DIR"] = tmp
     hub = CodeHub()
+    hub.connect_grace = 0.3
     await hub.ensure_started()
     assert oct(os.stat(hub.path).st_mode & 0o777) == "0o600"
 
