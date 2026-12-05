@@ -42,6 +42,12 @@
       url = "git+https://github.com/Open-LLM-VTuber/Open-LLM-VTuber?rev=992309c0aa19845960228f880013d4685fde93b5&shallow=1";
       flake = false;
     };
+    # Client bureau (Electron, mode « pet » transparent), construit depuis les
+    # sources : la release v1.2.1 n'a pas de build Linux.
+    waifu-olv-desktop = {
+      url = "git+https://github.com/Open-LLM-VTuber/Open-LLM-VTuber-Web?ref=refs/tags/v1.2.1&rev=7a2e214c3f266c294541127520dab7fce46787e7&shallow=1";
+      flake = false;
+    };
     # Son interface web (sous-module frontend/, version compilée), au commit que
     # référence ce même commit. Input séparé : le commit n'est plus sur la branche
     # build, et `submodules=1` le cherche là.

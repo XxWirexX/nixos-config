@@ -56,5 +56,7 @@ python3 -I /tmp/waifu-test/tests/test_claude_session.py   # Python standard suff
   le « clic à travers sauf sur l'avatar » d'Electron est incomplet : la voix marche,
   mais cliquer sur l'avatar peut demander de repasser en mode fenêtre.
 - La classe de fenêtre (`open-llm-vtuber…`) est à vérifier avec `hyprctl clients`.
-- Avec le client pet, les règles de fenêtre sont écrites dans `~/.config/waifu/hyprland.conf`
-  (pas dans `~/.config/hypr`, qui est le lien vers Impasto) : à `source`r depuis ta config Hyprland.
+- Client bureau (`waifu-desktop`, Electron construit depuis Open-LLM-VTuber-Web v1.2.1) :
+  il s'ouvre avec le serveur. Mode « pet » transparent via le menu de son icône dans la barre.
+  Règles Hyprland (Lua) dans `~/.config/waifu/hyprland.lua`, à charger depuis ta config Impasto avec
+  `pcall(require, "/home/wire/.config/waifu/hyprland")`.

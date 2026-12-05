@@ -18,7 +18,9 @@
     # Démarre avec la session graphique (ignoré tant que waifu-setup n'a pas tourné).
     autoStart = true;
 
-    # Avatar en mode « pet » (client Electron). Sans lui : interface web.
-    # pet.appImage = pkgs.fetchurl { url = "…/Open-LLM-VTuber-Web/releases/…AppImage"; hash = lib.fakeHash; };
+    # Avatar sur le bureau (client Electron, commande waifu-desktop) : s'ouvre
+    # avec le serveur. Mode « pet » transparent via le menu de son icône.
+    desktop.enable = true;
+    # desktop.autoStart = false;   # pour ne l'ouvrir qu'à la main
   };
 }
