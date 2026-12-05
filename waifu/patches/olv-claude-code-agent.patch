@@ -1,8 +1,34 @@
+diff --git a/model_dict.json b/model_dict.json
+index e7682cf..0c5d3e6 100644
+--- a/model_dict.json
++++ b/model_dict.json
+@@ -10,13 +10,15 @@
+         "idleMotionGroupName": "Idle",
+         "emotionMap": {
+             "neutral": 0,
+-            "anger": 2,
+-            "disgust": 2,
+-            "fear": 1,
+             "joy": 3,
+-            "smirk": 3,
+-            "sadness": 1,
+-            "surprise": 3
++            "smirk": 1,
++            "pensive": 2,
++            "sadness": 4,
++            "shy": 5,
++            "fear": 6,
++            "surprise": 6,
++            "anger": 7,
++            "disgust": 7
+         },
+         "tapMotions": {
+             "HitAreaHead": {
 diff --git a/src/open_llm_vtuber/agent/agent_factory.py b/src/open_llm_vtuber/agent/agent_factory.py
-index 4892a23..ae5071f 100644
+index 4892a23..1f7e892 100644
 --- a/src/open_llm_vtuber/agent/agent_factory.py
 +++ b/src/open_llm_vtuber/agent/agent_factory.py
-@@ -128,5 +128,30 @@ class AgentFactory:
+@@ -128,5 +128,34 @@ class AgentFactory:
                  port=settings.get("port"),
              )
  
@@ -14,6 +40,8 @@ index 4892a23..ae5071f 100644
 +            settings = dict(agent_settings.get("claude_code_agent") or {})
 +            faster_first_response = settings.pop("faster_first_response", True)
 +            segment_method = settings.pop("segment_method", "pysbd")
++            emotion_reminder = settings.pop("emotion_reminder", True)
++            state_expressions = settings.pop("state_expressions", None) or {}
 +            extra_prompt = ""
 +            prompt_file = settings.pop("append_system_prompt_file", None)
 +            if prompt_file:
@@ -29,15 +57,17 @@ index 4892a23..ae5071f 100644
 +                tts_preprocessor_config=tts_preprocessor_config,
 +                faster_first_response=faster_first_response,
 +                segment_method=segment_method,
++                emotion_reminder=emotion_reminder,
++                state_expressions=state_expressions,
 +            )
 +
          else:
              raise ValueError(f"Unsupported agent type: {conversation_agent_choice}")
 diff --git a/src/open_llm_vtuber/config_manager/agent.py b/src/open_llm_vtuber/config_manager/agent.py
-index b257d60..a3220e1 100644
+index b257d60..af64549 100644
 --- a/src/open_llm_vtuber/config_manager/agent.py
 +++ b/src/open_llm_vtuber/config_manager/agent.py
-@@ -172,6 +172,35 @@ class LettaConfig(I18nMixin, BaseModel):
+@@ -172,6 +172,42 @@ class LettaConfig(I18nMixin, BaseModel):
      }
  
  
@@ -63,6 +93,13 @@ index b257d60..a3220e1 100644
 +    extra_args: List[str] = Field(default_factory=list, alias="extra_args")
 +    faster_first_response: Optional[bool] = Field(True, alias="faster_first_response")
 +    segment_method: Literal["regex", "pysbd"] = Field("pysbd", alias="segment_method")
++    # Rappel des balises d'émotion à chaque message, et expressions d'état
++    # (thinking = début du tour, tool = Claude utilise un outil, error = échec).
++    emotion_reminder: bool = Field(True, alias="emotion_reminder")
++    state_expressions: Dict[str, str] = Field(
++        default_factory=lambda: {"thinking": "pensive", "tool": "smirk", "error": "sadness"},
++        alias="state_expressions",
++    )
 +
 +    DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
 +        "model": Description(en="Claude model alias (haiku, sonnet, opus)", zh="Claude 模型"),
@@ -73,7 +110,7 @@ index b257d60..a3220e1 100644
  class AgentSettings(I18nMixin, BaseModel):
      """Settings for different types of agents."""
  
-@@ -181,6 +210,9 @@ class AgentSettings(I18nMixin, BaseModel):
+@@ -181,6 +217,9 @@ class AgentSettings(I18nMixin, BaseModel):
      mem0_agent: Optional[Mem0Config] = Field(None, alias="mem0_agent")
      hume_ai_agent: Optional[HumeAIConfig] = Field(None, alias="hume_ai_agent")
      letta_agent: Optional[LettaConfig] = Field(None, alias="letta_agent")
@@ -83,7 +120,7 @@ index b257d60..a3220e1 100644
  
      DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
          "basic_memory_agent": Description(
-@@ -200,7 +232,11 @@ class AgentConfig(I18nMixin, BaseModel):
+@@ -200,7 +239,11 @@ class AgentConfig(I18nMixin, BaseModel):
      """This class contains all of the configurations related to agent."""
  
      conversation_agent_choice: Literal[

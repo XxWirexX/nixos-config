@@ -68,6 +68,15 @@ character_config:
         tool_announcement: 'Attends, je regarde ça.'
         faster_first_response: true
         segment_method: 'regex'      # découpe simple sur la ponctuation, prévisible en français
+        # Expressions de l'avatar : rappel des balises [joy]… à chaque message
+        # (Claude Code les oublie sinon), et expressions d'état. Les valeurs sont
+        # des clés de l'emotionMap du modèle (mao_pro : neutral, joy, smirk, pensive,
+        # sadness, shy, fear, surprise, anger, disgust). '' = pas de changement.
+        emotion_reminder: true
+        state_expressions:
+          thinking: 'pensive'        # dès que tu lui parles (yeux fermés)
+          tool: 'smirk'              # quand elle se met au travail (sourire)
+          error: 'sadness'           # si Claude Code plante
 
       basic_memory_agent:
         # The Basic AI Agent. Nothing fancy.
