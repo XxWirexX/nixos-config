@@ -14,6 +14,7 @@ laisse passer les clics. Le client Electron charge ce dossier depuis
   - `mic()` : couper / ouvrir le micro ;
   - `interrupt()` : interrompre Aiko ;
   - `hide()` : masquer la bulle ;
+  - `moveAvatar()` : rendre le perso attrapable (il repasse en clics traversants dès qu'on le lâche) ;
   - `onState(cb)` : reçoit `{ lastAI, lastHuman, aiState, micOn }` à chaque changement ;
   - `onCode(cb)` : événements de Claude Code (`{ t: 'text' | 'tool' | 'permission' | … }`,
     liste dans `agent/code_hub.py`) ;

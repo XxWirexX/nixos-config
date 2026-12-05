@@ -170,12 +170,19 @@ import numpy as np" \
   # fenêtre (hyprctl, config Lua >= 0.55). État gardé dans $XDG_RUNTIME_DIR.
   # `waifu-desktop-clicks edit|through` force un mode.
   waifu-desktop-clicks = pkgs.writeShellScriptBin "waifu-desktop-clicks" ''
+    # Lancé aussi par le client (service systemd) : PATH et instance Hyprland
+    # peuvent manquer dans cet environnement.
+    command -v hyprctl >/dev/null || PATH="$PATH:/run/current-system/sw/bin:/etc/profiles/per-user/$USER/bin"
+    if [ -z "''${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+      d=$(ls -td "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"/hypr/*/ 2>/dev/null | head -n1)
+      [ -n "$d" ] && export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$d")"
+    fi
     state="''${XDG_RUNTIME_DIR:-/tmp}/waifu-clicks"
     case "''${1:-}" in
       edit|through) mode="$1" ;;
       *) if [ "$(cat "$state" 2>/dev/null)" = edit ]; then mode=through; else mode=edit; fi ;;
     esac
-    if [ "$mode" = edit ]; then val=0; msg="Aiko : mode édition (glisse l avatar ; Super+Shift+Z pour finir)"
+    if [ "$mode" = edit ]; then val=0; msg="Aiko : attrape-la et glisse-la, elle laisse repasser les clics quand tu la lâches"
     else val=1; msg="Aiko : clics traversants"; fi
     # l'avatar seulement (la bulle a la même classe mais un autre titre)
     sel='title:^(Open-LLM-Vtuber)$'

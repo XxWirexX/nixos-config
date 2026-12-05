@@ -146,6 +146,18 @@ in
             default = { };
             description = "Balise d'émotion ([joy]…) -> index dans expressions.";
           };
+          expressionParams = mkOption {
+            type = types.listOf (types.submodule {
+              options = {
+                Id = mkOption { type = types.str; };
+                Value = mkOption { type = types.float; };
+                Blend = mkOption { type = types.enum [ "Add" "Multiply" "Overwrite" ]; default = "Add"; };
+              };
+            });
+            default = [ ];
+            example = [ { Id = "ParamWatermarkOFF"; Value = 1.0; } ];
+            description = "Paramètres ajoutés à toutes les expressions (gardés quelle que soit l'émotion).";
+          };
           idleMotions = mkOption { type = types.listOf types.str; default = [ ]; };
           lipSync = mkOption {
             type = types.listOf types.str;
@@ -234,6 +246,8 @@ in
           # le passage des clics est géré côté Hyprland par no_focus (voir
           # waifu/hyprland.lua). Electron garde donc toute sa surface cliquable.
           "WAIFU_CLICK_THROUGH=0"
+          # Le client repasse en clics traversants après un glisser du perso.
+          "WAIFU_CLICKS_CMD=${pkgsWaifu.waifu-desktop-clicks}/bin/waifu-desktop-clicks"
         ] ++ optionals cfg.desktop.bubble.enable [
           "WAIFU_BUBBLE_DIR=${cfg.desktop.bubble.dir}"
           "WAIFU_BUBBLE_SIZE=${cfg.desktop.bubble.size}"

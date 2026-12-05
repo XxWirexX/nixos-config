@@ -26,6 +26,7 @@ $('form').addEventListener('submit', (e) => {
 $('mic').addEventListener('click', () => window.aiko.mic());
 $('stop').addEventListener('click', () => window.aiko.interrupt());
 $('hide').addEventListener('click', () => window.aiko.hide());
+$('move').addEventListener('click', () => window.aiko.moveAvatar());
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (!$('dirs').hidden) $('dirs').hidden = true;

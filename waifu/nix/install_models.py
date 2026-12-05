@@ -36,6 +36,12 @@ def install(state: Path, name: str, spec: dict) -> bool:
     m = json.loads((dest / spec["model3"]).read_text(encoding="utf-8"))
     refs = m.setdefault("FileReferences", {})
 
+    # Paramètres ajoutés à toutes les expressions (une seule est active à la
+    # fois) : réglages à garder quelle que soit l'émotion.
+    extra = [
+        {"Id": p["Id"], "Value": p["Value"], "Blend": p.get("Blend", "Add")}
+        for p in spec.get("expressionParams") or []
+    ]
     exprs = []
     for i, f in enumerate(spec.get("expressions") or []):
         if not f:
@@ -45,6 +51,14 @@ def install(state: Path, name: str, spec: dict) -> bool:
             f = NEUTRAL
         elif not (dest / f).is_file():
             print(f"[modèles] {name} : expression {f} introuvable.", file=sys.stderr)
+            exprs.append({"Name": f"e{i:02d}", "File": f})
+            continue
+        if extra:
+            path = dest / f
+            e = json.loads(path.read_text(encoding="utf-8"))
+            ids = {p["Id"] for p in extra}
+            e["Parameters"] = [p for p in e.get("Parameters", []) if p.get("Id") not in ids] + extra
+            path.write_text(json.dumps(e, ensure_ascii=False), encoding="utf-8")
         exprs.append({"Name": f"e{i:02d}_{Path(f).name.split('.')[0]}", "File": f})
     if exprs:
         refs["Expressions"] = exprs
