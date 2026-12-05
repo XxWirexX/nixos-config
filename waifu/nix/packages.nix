@@ -12,7 +12,7 @@ let
     chmod -R u+w $out/frontend
     cd $out
     patch -p1 < ${src}/patches/olv-claude-code-agent.patch
-    cp ${src}/agent/claude_session.py ${src}/agent/claude_code_agent.py \
+    cp ${src}/agent/claude_session.py ${src}/agent/claude_code_agent.py ${src}/agent/code_hub.py \
        src/open_llm_vtuber/agent/agents/
     cp ${src}/config/conf.yaml conf.waifu.yaml
     # Repli CPU de Whisper : WAIFU_ASR_DEVICE (posé par waifu-server) écrase le

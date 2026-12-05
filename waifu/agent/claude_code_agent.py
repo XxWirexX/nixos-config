@@ -7,12 +7,16 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
+from pathlib import Path
 from typing import AsyncIterator, Optional
 
 from loguru import logger
 
 from .agent_interface import AgentInterface
-from .claude_session import ClaudeSession, ClaudeSessionConfig
+from .claude_session import PERMISSION_MODES, ClaudeSession, ClaudeSessionConfig
+from .code_hub import MODE_LABELS, VoiceFilter, hub, translate
 from ..output_types import SentenceOutput, DisplayText, Actions
 from ..transformers import (
     sentence_divider,
@@ -53,6 +57,7 @@ class ClaudeCodeAgent(AgentInterface):
             )
         self.session = ClaudeSession(session_config)
         self._interrupted_note: Optional[str] = None
+        self._setup_bubble(live2d_model)
 
         self._pipeline = tts_filter(tts_preprocessor_config)(
             display_processor()(
@@ -65,6 +70,68 @@ class ClaudeCodeAgent(AgentInterface):
                 )
             )
         )
+
+    # ------------------------------------------------------------ bulle
+    def _setup_bubble(self, live2d_model) -> None:
+        """Branche la session sur la bulle : affichage riche + permissions."""
+        cfg = self.session.cfg
+        self._voice = VoiceFilter(cfg.code_announcement)
+        self._bubble = cfg.code_socket != "off"
+        self._emotions = list(getattr(live2d_model, "emo_map", {}) or {})
+        self._recent_path = Path(os.path.expanduser("~/.local/state/waifu/recent-dirs.json"))
+        if not self._bubble:
+            return
+        hub.controller = self  # le dernier client connecté pilote la bulle
+        self.session.listeners.append(self._to_bubble)
+        self.session.on_permission = self._ask_permission
+        try:
+            asyncio.get_running_loop().create_task(hub.ensure_started(cfg.code_socket or None))
+        except RuntimeError:
+            pass  # démarré au premier message
+
+    def _to_bubble(self, msg: dict) -> None:
+        for ev in translate(msg):
+            hub.publish(ev)
+        if msg.get("type") == "system" and msg.get("subtype") == "init":
+            hub.publish_status()
+
+    async def _ask_permission(self, req: dict) -> dict:
+        return await hub.request_permission(req, self.session.cfg.permission_timeout)
+
+    def _recent(self) -> list[str]:
+        try:
+            dirs = json.loads(self._recent_path.read_text())
+            return [d for d in dirs if isinstance(d, str) and os.path.isdir(d)][:8]
+        except (OSError, ValueError):
+            return []
+
+    def status(self) -> dict:
+        cwd = self.session.cwd
+        return {
+            "cwd": cwd,
+            "home": os.path.expanduser("~"),
+            "mode": self.session.cfg.permission_mode,
+            "modes": [{"id": m, "label": MODE_LABELS.get(m, m)} for m in PERMISSION_MODES],
+            "busy": self.session.busy,
+            "recent": [d for d in self._recent() if d != cwd],
+            "emotions": self._emotions,
+        }
+
+    async def set_mode(self, mode: str) -> None:
+        await self.session.set_permission_mode(mode)
+
+    async def set_cwd(self, path: str) -> None:
+        old = self.session.cwd
+        new = await self.session.set_cwd(path)
+        if new != old:
+            dirs = [new, old] + [d for d in self._recent() if d not in (new, old)]
+            self._recent_path.parent.mkdir(parents=True, exist_ok=True)
+            self._recent_path.write_text(json.dumps(dirs[:8]))
+            hub.clear()
+
+    async def new_conversation(self) -> None:
+        await self.session.new_conversation()
+        hub.clear()
 
     # Open-LLM-VTuber garde son propre historique ; Claude Code aussi (--resume).
     def set_memory_from_history(self, conf_uid: str, history_uid: str) -> None:
@@ -136,26 +203,54 @@ class ClaudeCodeAgent(AgentInterface):
 
     async def _raw_chat(self, input_data: BatchInput) -> AsyncIterator[str | dict]:
         prompt = self._to_prompt(input_data)
+        cfg = self.session.cfg
+        if self._bubble:
+            await hub.ensure_started(cfg.code_socket or None)
+            hub.controller = self
+            said = [t.content for t in input_data.texts if t.source == TextSource.INPUT]
+            if said:
+                hub.publish({"t": "user", "text": "\n".join(said)})
         marker = self._state_marker("thinking")
         if marker:
             yield marker
         working = False
-        async for ev in self.session.ask(prompt, self._images(input_data)):
-            if ev.kind == "text":
-                yield ev.text
-            elif ev.kind == "tool":
-                logger.info(f"[claude] outil : {ev.text}")
-                if not working:
-                    working = True
-                    marker = self._state_marker("tool")
+        # La voix ne lit que la conversation : jamais le code (il va dans la bulle).
+        self._voice.reset()
+        asked = False
+        try:
+            async for ev in self.session.ask(prompt, self._images(input_data)):
+                if ev.kind == "text":
+                    spoken = self._voice.feed(ev.text)
+                    if spoken:
+                        yield spoken
+                elif ev.kind == "tool":
+                    logger.info(f"[claude] outil : {ev.text}")
+                    if not working:
+                        working = True
+                        marker = self._state_marker("tool")
+                        if marker:
+                            yield marker
+                elif ev.kind == "permission":
+                    logger.info(f"[claude] demande de permission : {ev.text}")
+                    if self._bubble:
+                        hub.publish_status()
+                    if cfg.permission_announcement and not asked:
+                        asked = True
+                        yield "\n" + cfg.permission_announcement + "\n"
+                elif ev.kind == "error":
+                    logger.error(f"[claude] {ev.text}")
+                    if self._bubble:
+                        hub.publish({"t": "error", "text": ev.text})
+                    marker = self._state_marker("error")
                     if marker:
                         yield marker
-            elif ev.kind == "error":
-                logger.error(f"[claude] {ev.text}")
-                marker = self._state_marker("error")
-                if marker:
-                    yield marker
-                yield "Oups, Claude Code a un souci, regarde les logs."
+                    yield "Oups, Claude Code a un souci, regarde les logs."
+            rest = self._voice.flush()
+            if rest:
+                yield rest
+        finally:
+            if self._bubble:
+                hub.publish_status()
 
     async def chat(self, input_data: BatchInput) -> AsyncIterator[SentenceOutput | dict]:
         """Pipeline d'Open-LLM-VTuber, plus les expressions d'état en paquets muets."""

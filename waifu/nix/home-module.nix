@@ -94,7 +94,7 @@ in
         };
         size = mkOption {
           type = types.strMatching "[0-9]+x[0-9]+";
-          default = "380x240";
+          default = "460x520";
           description = "Taille (LxH) de la fenêtre bulle.";
         };
         position = mkOption {

@@ -59,7 +59,8 @@ character_config:
         cwd: '~'                     # dossier de travail de la session (ses CLAUDE.md s'appliquent)
         model: 'sonnet'              # haiku = plus rapide pour bavarder, opus = grosses tâches
         fallback_model: 'haiku'
-        permission_mode: 'default'   # 'acceptEdits' pour la laisser modifier des fichiers
+        permission_mode: 'default'   # niveau de départ ; se change ensuite depuis la bulle (plan / default / acceptEdits)
+        permission_prompt: true      # demandes Accepter/Refuser dans la bulle (sinon tout ce qui n'est pas autorisé est refusé)
         allowed_tools: ['Read', 'Grep', 'Glob', 'WebSearch', 'WebFetch', 'Bash(git status *)', 'Bash(git log *)', 'Bash(git diff *)']
         add_dirs: []
         append_system_prompt_file: '~/.config/waifu/voice-rules.md'

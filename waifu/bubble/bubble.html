@@ -15,14 +15,23 @@
       <span id="state" class="state"></span>
       <button id="hide" class="icon" title="Masquer (Super+Shift+X)">✕</button>
     </header>
-    <section id="reply" class="reply">…</section>
+    <!-- Barre Claude Code : dossier de travail et niveau de permission. -->
+    <nav id="bar" class="bar" hidden>
+      <button id="cwd" class="chip" title="Dossier de travail de Claude">📁 <span id="cwd-name">~</span></button>
+      <select id="mode" class="chip" title="Ce que Claude peut faire sans demander"></select>
+    </nav>
+    <div id="dirs" class="menu" hidden></div>
+    <section id="log" class="log"></section>
+    <!-- Demandes de permission en attente (Accepter / Refuser). -->
+    <section id="perms" class="perms"></section>
     <form id="form" class="input">
       <button type="button" id="mic" class="icon" title="Micro">🎤</button>
       <input id="text" type="text" autocomplete="off" placeholder="Écris à Aiko…">
-      <button type="button" id="stop" class="icon" title="Interrompre">✋</button>
+      <button type="button" id="stop" class="icon" title="Interrompre (Échap)">✋</button>
       <button type="submit" class="icon send" title="Envoyer">➤</button>
     </form>
   </main>
+  <script src="render.js"></script>
   <script src="bubble.js"></script>
 </body>
 </html>
