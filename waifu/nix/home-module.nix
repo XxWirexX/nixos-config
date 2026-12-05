@@ -117,6 +117,59 @@ in
       };
     };
 
+    models = mkOption {
+      default = { };
+      description = ''
+        Modèles Live2D personnels, gardés hors du dépôt (licence) : waifu-setup
+        copie `path` dans live2d-models/<nom>/, génère un <nom>.model3.json
+        (expressions, mouvement d'attente, lip sync) et l'ajoute à model_dict.json.
+        Relance waifu-setup après avoir changé un modèle.
+      '';
+      type = types.attrsOf (types.submodule {
+        options = {
+          path = mkOption {
+            type = types.str;
+            description = "Dossier du modèle (celui qui contient le .model3.json).";
+          };
+          model3 = mkOption { type = types.str; description = "Nom du .model3.json d'origine."; };
+          description = mkOption { type = types.str; default = ""; };
+          expressions = mkOption {
+            type = types.listOf types.str;
+            default = [ ];
+            description = ''
+              Fichiers .exp3.json, dans l'ordre des index de emotionMap.
+              "" = expression neutre (générée, vide).
+            '';
+          };
+          emotionMap = mkOption {
+            type = types.attrsOf types.int;
+            default = { };
+            description = "Balise d'émotion ([joy]…) -> index dans expressions.";
+          };
+          idleMotions = mkOption { type = types.listOf types.str; default = [ ]; };
+          lipSync = mkOption {
+            type = types.listOf types.str;
+            default = [ "ParamMouthOpenY" ];
+            description = "Paramètres que la voix fait bouger (bouche).";
+          };
+          kScale = mkOption { type = types.float; default = 0.5; description = "Taille de l'avatar."; };
+          initialXshift = mkOption { type = types.int; default = 0; };
+          initialYshift = mkOption { type = types.int; default = 0; };
+        };
+      });
+    };
+
+    defaultModel = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "teto";
+      description = ''
+        Modèle Live2D d'Aiko (nom dans model_dict.json : mao_pro ou un de
+        services.waifu.models). Appliqué à conf.yaml par waifu-setup ; s'il n'est
+        pas installé (dossier absent), le modèle actuel est gardé.
+      '';
+    };
+
     hyprland.enable = mkOption {
       type = types.bool;
       default = cfg.desktop.enable;
@@ -196,6 +249,11 @@ in
     # Règles Hyprland (syntaxe Lua, Hyprland >= 0.55). En mode « pet » le client
     # prend tout l'écran en transparent ; en mode fenêtre il fait 900x670.
     # Vérifie la classe avec `hyprctl clients` si les règles ne s'appliquent pas.
+    xdg.configFile."waifu/models.json".text = builtins.toJSON {
+      default = cfg.defaultModel;
+      models = cfg.models;
+    };
+
     xdg.configFile."waifu/hyprland.lua" = mkIf cfg.hyprland.enable {
       text = ''
         -- Aiko (waifu) : règles générées par nixos-config/waifu, ne pas modifier ici.

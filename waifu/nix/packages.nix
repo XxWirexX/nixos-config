@@ -56,6 +56,10 @@ import numpy as np" \
     [ -f "$STATE/conf.yaml" ] || cp "$STATE/conf.waifu.yaml" "$STATE/conf.yaml"
     [ -f "$HOME/.config/waifu/voice-rules.md" ] || \
       install -m644 ${src}/persona/voice-rules.md "$HOME/.config/waifu/voice-rules.md"
+    # Modèles Live2D personnels (option services.waifu.models), hors dépôt.
+    if [ -f "$HOME/.config/waifu/models.json" ]; then
+      python3 ${src}/nix/install_models.py "$STATE" "$HOME/.config/waifu/models.json"
+    fi
 
     # Voix française Piper (siwis, féminine), une seule fois.
     V="$STATE/models/piper"; mkdir -p "$V"
