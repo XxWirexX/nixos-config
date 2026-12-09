@@ -52,6 +52,14 @@ import numpy as np" \
       --exclude conf.yaml --exclude models/ --exclude cache/ \
       --exclude chat_history/ --exclude .venv/ --exclude logs/ \
       ${olv-tree}/ "$STATE/"
+    [ -f "$STATE/conf.yaml" ] || cp "$STATE/conf.waifu.yaml" "$STATE/conf.yaml"
+    # Modèles Live2D personnels (option services.waifu.models), hors dépôt.
+    # Juste après la synchro : le --delete ci-dessus efface live2d-models/<nom>
+    # et remet le model_dict.json d'origine, il faut les réinstaller à chaque fois.
+    if [ -f "$HOME/.config/waifu/models.json" ]; then
+      python3 ${src}/nix/install_models.py "$STATE" "$HOME/.config/waifu/models.json" \
+        || echo "[modèles] installation échouée, on continue avec le modèle d'origine" >&2
+    fi
   '';
 
   setupInner = pkgs.writeText "waifu-setup-inner.sh" ''
@@ -59,14 +67,8 @@ import numpy as np" \
     STATE="$HOME/.local/share/waifu/olv"
     mkdir -p "$STATE" "$HOME/.config/waifu"
     ${syncCode}
-    [ -f "$STATE/conf.yaml" ] || cp "$STATE/conf.waifu.yaml" "$STATE/conf.yaml"
     [ -f "$HOME/.config/waifu/voice-rules.md" ] || \
       install -m644 ${src}/persona/voice-rules.md "$HOME/.config/waifu/voice-rules.md"
-    # Modèles Live2D personnels (option services.waifu.models), hors dépôt.
-    if [ -f "$HOME/.config/waifu/models.json" ]; then
-      python3 ${src}/nix/install_models.py "$STATE" "$HOME/.config/waifu/models.json"
-    fi
-
     # Voix française Piper (siwis, féminine), une seule fois.
     V="$STATE/models/piper"; mkdir -p "$V"
     base=https://huggingface.co/rhasspy/piper-voices/resolve/main/fr/fr_FR/siwis/medium
@@ -156,12 +158,26 @@ import numpy as np" \
       makeWrapper ${pkgs.electron}/bin/electron $out/bin/waifu-desktop \
         --add-flags $app \
         --add-flags "--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations --enable-wayland-ime"
+      # Lanceur du menu : si le service waifu-desktop existe, on le démarre
+      # (ou on montre la fenêtre déjà ouverte) au lieu d'ouvrir une 2e instance
+      # Electron sans la config du service.
+      cat > $out/bin/waifu-desktop-launch <<EOD
+    #!${pkgs.runtimeShell}
+    if systemctl --user cat waifu-desktop.service >/dev/null 2>&1; then
+      if systemctl --user is-active --quiet waifu-desktop.service; then
+        exec $out/bin/waifu-desktop
+      fi
+      exec systemctl --user start waifu-desktop.service
+    fi
+    exec $out/bin/waifu-desktop "\$@"
+    EOD
+      chmod +x $out/bin/waifu-desktop-launch
       cat > $out/share/applications/waifu-desktop.desktop <<EOD
     [Desktop Entry]
     Type=Application
     Name=Aiko
     Comment=Assistante waifu (Claude Code) sur le bureau
-    Exec=$out/bin/waifu-desktop
+    Exec=$out/bin/waifu-desktop-launch
     Icon=waifu-desktop
     Categories=Utility;
     EOD
@@ -180,12 +196,19 @@ import numpy as np" \
   # fenêtre (hyprctl, config Lua >= 0.55). État gardé dans $XDG_RUNTIME_DIR.
   # `waifu-desktop-clicks edit|through` force un mode.
   waifu-desktop-clicks = pkgs.writeShellScriptBin "waifu-desktop-clicks" ''
+    # Lancé aussi par le client (service systemd) : PATH et instance Hyprland
+    # peuvent manquer dans cet environnement.
+    command -v hyprctl >/dev/null || PATH="$PATH:/run/current-system/sw/bin:/etc/profiles/per-user/$USER/bin"
+    if [ -z "''${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+      d=$(ls -td "''${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"/hypr/*/ 2>/dev/null | head -n1)
+      [ -n "$d" ] && export HYPRLAND_INSTANCE_SIGNATURE="$(basename "$d")"
+    fi
     state="''${XDG_RUNTIME_DIR:-/tmp}/waifu-clicks"
     case "''${1:-}" in
       edit|through) mode="$1" ;;
       *) if [ "$(cat "$state" 2>/dev/null)" = edit ]; then mode=through; else mode=edit; fi ;;
     esac
-    if [ "$mode" = edit ]; then val=0; msg="Aiko : mode édition (glisse l avatar ; Super+Shift+Z pour finir)"
+    if [ "$mode" = edit ]; then val=0; msg="Aiko : attrape-la et glisse-la, elle laisse repasser les clics quand tu la lâches"
     else val=1; msg="Aiko : clics traversants"; fi
     # l'avatar seulement (la bulle a la même classe mais un autre titre)
     sel='title:^(Open-LLM-Vtuber)$'
